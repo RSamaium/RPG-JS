@@ -424,6 +424,36 @@ const refreshOnlineStudioDatabase = async (map: RpgMap): Promise<void> => {
   }
 };
 
+/**
+ * Reads the database of the Studio project again and registers its records in a map room.
+ *
+ * The database of a room is read when a player joins the map, and the data provider caches it. A record the Studio saves
+ * afterwards (a troop created in the editor, for example) is not in `map.database()` until the map is loaded again. A game
+ * module calls this function when the record it needs is missing: the cache of the project is dropped, then the database is
+ * read from the source.
+ *
+ * It runs on the server only. A published game keeps the database of its snapshot and the offline provider has no source to
+ * read again, so both are left unchanged.
+ *
+ * @param map The map room whose database is refreshed
+ * @returns Resolves once the records are registered in the room
+ * @example
+ * ```ts
+ * import { refreshStudioDatabase } from "@rpgjs/studio/server";
+ *
+ * const map = player.getCurrentMap();
+ * if (!map.database().t1) await refreshStudioDatabase(map);
+ * ```
+ */
+export const refreshStudioDatabase = async (map: RpgMap): Promise<void> => {
+  if (!getPublishedStudioDatabase(map)) {
+    const provider = getGameDataProvider() as GameDataProvider & { invalidateProject?: (projectId: string) => void };
+    const { projectId } = resolveStudioRuntimeContext(map);
+    if (provider.kind !== "offline" && projectId) provider.invalidateProject?.(projectId);
+  }
+  await refreshOnlineStudioDatabase(map);
+};
+
 /** Server-side and trusted-publisher options for a Studio game. */
 export interface CreateStudioMapUpdatePayloadOptions {
   /** Studio project identifier used to load project and database records. */

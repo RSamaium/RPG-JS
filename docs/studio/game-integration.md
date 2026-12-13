@@ -439,6 +439,21 @@ createServer({ providers: [provideScripts(scripts), provideStudioGame({ runtimeM
 
 `scripts` only needs `install(script)` and `uninstall(id)`, so `@rpgjs/studio` does not depend on `@rpgjs/script`. For another interpreter, `installPlugins(plugins)` receives the same list.
 
+### Record saved while a player is on the map
+
+A map room reads the database of the project when a player joins the map, and the data provider keeps it in a cache. A record the Studio saves afterwards (a troop created in the editor, for example) is not in `map.database()` until the map is loaded again. A game module that cannot find the record it needs calls `refreshStudioDatabase(map)`, on the server:
+
+```ts
+import { refreshStudioDatabase } from "@rpgjs/studio/server"
+
+const map = player.getCurrentMap()
+if (!map.database()[troopId]) await refreshStudioDatabase(map)
+```
+
+- It drops the cache of the project, reads the database again and registers its records in the room. Each call reads the source again, so call it on a miss rather than on every lookup.
+- A published game keeps the database of its snapshot, and the `offline` provider has no source to read again: both are left unchanged.
+- The server owns the database of the room: nothing is sent by the client. It works in a standalone RPG and in an MMORPG, where each room is refreshed on its own.
+
 ## Offline mode
 
 Offline mode lets the game run from exported Studio data without calling the Studio API. Export the project data from Studio into the game public directory, using the default bundle path:
