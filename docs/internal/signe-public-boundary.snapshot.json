@@ -4104,6 +4104,7 @@
       "getRpgRoomMetadata",
       "inject",
       "isLootEvent",
+      "notifySkillUse",
       "provideAutoSave",
       "provideI18n",
       "provideSaveStorage",

@@ -4,6 +4,7 @@ import {
   getHotbarEntryType,
   isLootEvent,
   registerHotbarEntryType,
+  notifySkillUse,
   registerSkillUseHandler,
   type HotbarGuiOptions,
   type RpgServer,
@@ -1291,6 +1292,9 @@ const handleActionBattleSkillUse = (
         skill: skillData,
       });
       if (!used) return false;
+      // A skill key, a hotbar slot or the action bar use the skill outside `player.useSkill`: tell `onSkillUse` here.
+      // Inside `player.useSkill` this does nothing, since `useSkill` tells the use itself.
+      notifySkillUse(player, skillId, skillData as any, selectedTarget as any);
       const cooldownMs = Math.max(0, Number(actionConfig?.cooldownMs ?? 0));
       if (cooldownMs > 0) {
         const readyAt = Date.now() + cooldownMs;

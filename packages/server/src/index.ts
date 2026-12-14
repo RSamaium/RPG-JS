@@ -8,7 +8,7 @@ export * from "./Player/types";
 export type { DamageFormulas, DamageResult, BattleParameterSet } from "./Player/BattleManager";
 export type { ItemData, ItemHooks, ItemObject } from "./Player/ItemManager";
 export type { SkillClass, SkillData, SkillObject, SkillHooks, SkillChangePayload, SkillChangeOptions, SkillUseHandler, SkillUsePayload } from "./Player/SkillManager";
-export { registerSkillUseHandler } from "./Player/SkillManager";
+export { notifySkillUse, registerSkillUseHandler } from "./Player/SkillManager";
 export * from "./Player/HotbarManager";
 export type { StateClass, StateData, StateInput, StateApplication, StateEfficiency } from "./Player/StateManager";
 export type { ClassConstructor, ClassData, ClassInput, ActorConstructor, ActorData, ActorInput } from "./Player/ClassManager";

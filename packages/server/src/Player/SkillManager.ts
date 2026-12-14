@@ -84,6 +84,41 @@ export function registerSkillUseHandler(handler: SkillUseHandler): () => void {
 }
 
 /**
+ * Tell the hook `onSkillUse` of the player about a skill a battle system used
+ * with its own rules, outside `player.useSkill` (a skill key, a hotbar slot, a
+ * button of its own interface).
+ *
+ * Call it once the use has succeeded. Inside `player.useSkill` (a handler
+ * registered with `registerSkillUseHandler`), it does nothing: `useSkill`
+ * already tells the use, so a use is never told twice. Scripts of
+ * `@rpgjs/script` hear it with the `player.skillUse` signal.
+ *
+ * @title Notify Skill Use
+ * @method notifySkillUse(player, skillId, skill, target?)
+ * @param player - The player who used the skill
+ * @param skillId - Skill identifier
+ * @param skill - The used skill data
+ * @param target - The target(s) of the use, if any
+ * @memberof SkillManager
+ * @example
+ * ```ts
+ * gui.on("useSkill", ({ id }) => {
+ *   const skill = myBattle.use(player, id);
+ *   if (skill) notifySkillUse(player, id, skill);
+ * });
+ * ```
+ */
+export function notifySkillUse(
+  player: RpgPlayer,
+  skillId: string,
+  skill: SkillData,
+  target?: RpgPlayer | RpgPlayer[] | null,
+): void {
+  if (usingThroughHandler.has(player)) return;
+  (player as any)._emitSkillUse?.(skillId, skill, target ?? undefined);
+}
+
+/**
  * Interface defining the hooks that can be implemented on skill classes or objects
  * 
  * These hooks are called at specific moments during the skill lifecycle:

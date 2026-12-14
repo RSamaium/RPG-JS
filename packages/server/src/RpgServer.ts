@@ -414,12 +414,22 @@ export interface RpgPlayerHooks<TAuthData = unknown> {
     onSkillChange?: (player: RpgPlayer, payload: SkillChangePayload) => MaybePromise<void>
 
     /**
-    *  When the player uses a skill with success (`player.useSkill`, a hotbar slot), whatever runs it: the native rule or a
-    *  battle system registered with `registerSkillUseHandler` (such as Action Battle). Called once per use, after the
-    *  `onUse` hook of the skill; a use that is refused (not learned, not enough SP, silence, a missed hit rate) calls nothing.
+    *  When the player uses a skill with success: `player.useSkill`, a hotbar slot, and with Action Battle its skill key,
+    *  hotbar and action bar. It runs whatever resolves the skill: the native rule, or a battle system registered with
+    *  `registerSkillUseHandler` or calling `notifySkillUse`. Called once per use, after the `onUse` hook of the skill; a use
+    *  that is refused (not learned, not enough SP, silence, a missed hit rate, a cooldown) calls nothing. The turn-based
+    *  and tactical battles resolve their skills with their own rules and do not call it.
     *
     * @prop { (player: RpgPlayer, payload: SkillUsePayload) => void | Promise<void> } [onSkillUse]
     * @memberof RpgPlayerHooks
+    * @example
+    * ```ts
+    * const player: RpgPlayerHooks = {
+    *   onSkillUse(player, { skillId, targets }) {
+    *     console.log(`${player.name()} used ${skillId} on ${targets.length} target(s)`)
+    *   }
+    * }
+    * ```
     */
     onSkillUse?: (player: RpgPlayer, payload: SkillUsePayload) => MaybePromise<void>
 

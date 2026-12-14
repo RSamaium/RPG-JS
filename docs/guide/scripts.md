@@ -100,7 +100,7 @@ installed, and a listener that fails does not stop the next one.
 | `player.itemEquip` | `onItemEquip` of the player: equips or takes off an item | `item`, `quantity`, `itemTags`, `equipped` |
 | `player.goldChange` | `onGoldChange` of the player | `gold` (the gold after the change), `delta` (negative when the player spends) |
 | `player.skillChange` | `onSkillChange` of the player | `action` (`learn`, `forget`), `skill`, `skillTags` |
-| `player.skillUse` | `onSkillUse` of the player: a skill used with success, on the map or in a battle | `skill`, `skillTags`, `targets` (how many) |
+| `player.skillUse` | `onSkillUse` of the player: a skill used with success, on the map or with Action Battle (not in turn-based or tactical battles) | `skill`, `skillTags`, `targets` (how many) |
 | `player.connect` | `onConnected` of the player | |
 | `player.disconnect` | `onDisconnected` of the player | |
 | `battle.start` | `onStart` of the `battle` scope (a turn-based battle) | `troop`, `enemies` (tags) |

@@ -319,7 +319,9 @@ const player: RpgPlayerHooks = {
 
 ### onSkillUse
 
-**Description:** Called after a player uses a skill with success: `player.useSkill`, a hotbar slot, a heal or a buff on the map, or a skill of a battle. It runs whatever resolves the skill, the native rule or a battle system registered with `registerSkillUseHandler` (such as Action Battle), once per use and after the `onUse` hook of the skill. A use that is refused (not learned, not enough SP, silence, a missed hit rate) calls nothing.
+**Description:** Called after a player uses a skill with success: `player.useSkill`, a hotbar slot, a heal or a buff on the map, and with Action Battle its skill key, hotbar and action bar. It runs whatever resolves the skill, the native rule or a battle system registered with `registerSkillUseHandler` or calling `notifySkillUse` (such as Action Battle), once per use and after the `onUse` hook of the skill. A use that is refused (not learned, not enough SP, silence, a missed hit rate, a cooldown) calls nothing.
+
+The turn-based battles (`@rpgjs/turn-battle`) and the tactical battles (`@rpgjs/tactical-rpg`) resolve their skills with their own rules: they do not call `onSkillUse`.
 
 **Parameters:**
 - `player: RpgPlayer` - The player who used the skill
@@ -337,6 +339,8 @@ const player: RpgPlayerHooks = {
 ```
 
 Scripts of `@rpgjs/script` hear the same use with the `player.skillUse` signal.
+
+A battle system that uses a skill outside `player.useSkill` (a button of its own interface) tells it with `notifySkillUse(player, skillId, skill, target?)` from `@rpgjs/server`. Inside `player.useSkill` it does nothing, so a use is never told twice.
 
 ### onDead
 
