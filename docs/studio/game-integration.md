@@ -439,6 +439,33 @@ createServer({ providers: [provideScripts(scripts), provideStudioGame({ runtimeM
 
 `scripts` only needs `install(script)` and `uninstall(id)`, so `@rpgjs/studio` does not depend on `@rpgjs/script`. For another interpreter, `installPlugins(plugins)` receives the same list.
 
+#### Blocks of events of a plugin
+
+A plugin can declare blocks of events as data, in `blocks` (by name): a `label`, a `description`, an `icon` and the `schema` of its form (a JSON Schema object). Placed in an event, the block has the type `<pluginId>_<name>` and emits the signal `<pluginId>.<name>` to the scripts, with the fields of its form:
+
+```json
+{ "pluginId": "quests", "version": 3, "scripts": [...],
+  "blocks": { "finish": { "label": "Finish a quest", "schema": { "type": "object", "properties": { "questId": { "type": "string" } } } } } }
+```
+
+```js
+// a script of the plugin: the block « Finish a quest » (quests_finish) placed after the elder says thanks
+on("quests.finish", (e) => {
+  const quest = $data.get("quests_quest", e.questId);
+  $player.gold += quest.reward;
+});
+```
+
+With `scripts` given to `provideStudioGame`, the runtime links them:
+
+- Before the scripts of the plugins are installed, the signals of their blocks are added to the `ScriptService` (`setSignals`), so a script may listen to the block of its plugin or of another one. The fields of the form describe the payload.
+- An event, a map, an item or a skill that runs the block emits the signal once, for the player who plays the workflow, with the fields of the block only, and goes on when the listeners are done.
+- A workflow without a player (the start of a map) emits nothing.
+- A plugin disabled or removed: its blocks no longer run (no executor) and their signals are gone.
+- An executor of the game (`blockExecutors`) for the same block type wins over the one of the plugin.
+
+A shared runtime (`resolveStartup`) links them itself: `studioPluginBlockExecutors(scripts, plugins)` makes the executors, and `syncStudioPluginsToScripts` sets the signals. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.
+
 ### Record saved while a player is on the map
 
 A map room reads the database of the project when a player joins the map, and the data provider keeps it in a cache. A record the Studio saves afterwards (a troop created in the editor, for example) is not in `map.database()` until the map is loaded again. A game module that cannot find the record it needs calls `refreshStudioDatabase(map)`, on the server:

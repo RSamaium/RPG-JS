@@ -63,9 +63,16 @@ export type { VisualEffect as StudioVisualEffect } from "@common/visual-effects"
 export { studioProjectileHitReaction, studioProjectileLook, studioProjectileOptions } from "@common/projectile";
 export type { StudioProjectileRecord } from "@common/projectile";
 export { loadStudioPlugins } from "./server";
-export { studioPluginScriptId, syncStudioPluginsToScripts } from "./plugins";
-export type { StudioPluginSyncReport, StudioScriptHost, StudioScriptInstall } from "./plugins";
-export type { StudioPlugin, StudioPluginClientFile, StudioPluginScript } from "./data-provider/types";
+export {
+  studioPluginScriptId,
+  syncStudioPluginsToScripts,
+  studioPluginBlockType,
+  studioPluginBlockSignal,
+  studioPluginBlockSignals,
+  studioPluginBlockExecutors,
+} from "./plugins";
+export type { StudioPluginSyncReport, StudioScriptHost, StudioScriptInstall, StudioPluginSignal } from "./plugins";
+export type { StudioPlugin, StudioPluginBlock, StudioPluginClientFile, StudioPluginScript } from "./data-provider/types";
 export { applyStudioTheme } from "./client-theme";
 export type { StudioTheme } from "./client-theme";
 export { buildStudioPluginClientModules, studioPluginGuiId } from "./client-plugins";
@@ -103,6 +110,11 @@ export interface StudioGameModuleConfig {
    * data: when the data of the project is invalidated the plugins are read again, the scripts of a plugin whose version
    * changed are replaced, and the ones of a plugin that is gone or disabled are uninstalled. The scripts the game installed
    * itself are left alone. A shared runtime (`resolveStartup`) has no single project: its host installs the plugins itself.
+   *
+   * The blocks of events of the plugins (`blocks`) are linked to the scripts too: before the scripts are installed, the
+   * signal `<pluginId>.<name>` of each block is added (`setSignals`), and an event, a map, an item or a skill that runs
+   * the block (type `<pluginId>_<name>`) emits it once, for the player who plays the workflow, with the fields of its
+   * form. A plugin disabled or removed: its blocks no longer run and their signals are gone.
    */
   scripts?: StudioScriptHost;
   /**

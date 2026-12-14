@@ -1,4 +1,5 @@
-import type { StudioPlugin } from "./data-provider/types";
+import type { CustomBlockExecutors } from "@common/blocks";
+import type { StudioPlugin, StudioPluginBlock } from "./data-provider/types";
 
 /** A script as `ScriptService.install` of `@rpgjs/script` takes it: an id, a version and the tree Studio parsed. */
 export interface StudioScriptInstall {
@@ -14,6 +15,18 @@ export interface StudioScriptInstall {
 export interface StudioScriptHost {
   install(script: StudioScriptInstall): boolean | void;
   uninstall(id: string): void;
+  /** Sets the signals added while the game runs: the ones of the blocks of the plugins, given before their scripts are installed. */
+  setSignals?(signals: Record<string, StudioPluginSignal>): void;
+  /** Emits a signal to the scripts: what a block of a plugin does when an event runs it. */
+  emit?(signal: string, payload: Record<string, unknown>, context: { player: any; event?: any; map?: any }): unknown;
+  /** Given the enabled plugins of the project before their scripts are installed. */
+  setPlugins?(plugins: readonly StudioPlugin[]): void;
+}
+
+/** A signal of a block of a plugin, as `ScriptService.setSignals` of `@rpgjs/script` takes it. */
+export interface StudioPluginSignal {
+  doc?: string;
+  payload: Record<string, { type: "string" | "number" | "boolean" | "string[]" | "number[]" | "object"; doc?: string }>;
 }
 
 /** What a synchronisation did, by script id. */
@@ -24,6 +37,72 @@ export interface StudioPluginSyncReport {
   refused: string[];
 }
 
+/** The type of a block of a plugin, in the blocks of an event: `<pluginId>_<name>`. */
+export const studioPluginBlockType = (pluginId: string, blockName: string): string => `${pluginId}_${blockName}`;
+
+/** The signal a block of a plugin emits to the scripts: `<pluginId>.<name>`. */
+export const studioPluginBlockSignal = (pluginId: string, blockName: string): string => `${pluginId}.${blockName}`;
+
+const payloadType = (field: { type?: string | string[]; items?: { type?: string } }): StudioPluginSignal["payload"][string]["type"] | undefined => {
+  const type = Array.isArray(field?.type) ? field.type.find((t) => t !== "null") : field?.type;
+  switch (type) {
+    case "string": return "string";
+    case "number":
+    case "integer": return "number";
+    case "boolean": return "boolean";
+    case "object": return "object";
+    case "array": {
+      const item = field.items?.type;
+      return item === "number" || item === "integer" ? "number[]" : item === "string" ? "string[]" : undefined;
+    }
+    default: return undefined;
+  }
+};
+
+const blockFields = (block: StudioPluginBlock): string[] => Object.keys(block.schema?.properties ?? {});
+
+/**
+ * The signals of the blocks of `plugins`, by name (`<pluginId>.<name>`), with the fields of their form as payload. A field of a type
+ * a signal cannot describe (an array of objects, `null`) is still given to the listeners, only not described.
+ */
+export const studioPluginBlockSignals = (plugins: readonly StudioPlugin[]): Record<string, StudioPluginSignal> => {
+  const signals: Record<string, StudioPluginSignal> = {};
+  for (const plugin of plugins) {
+    for (const [name, block] of Object.entries(plugin.blocks ?? {})) {
+      const payload: StudioPluginSignal["payload"] = {};
+      for (const [field, schema] of Object.entries(block.schema?.properties ?? {})) {
+        const type = payloadType(schema);
+        if (type) payload[field] = { type, ...(schema.description || schema.title ? { doc: schema.description ?? schema.title } : {}) };
+      }
+      signals[studioPluginBlockSignal(plugin.pluginId, name)] = { doc: block.description ?? `The block « ${block.label} » ran`, payload };
+    }
+  }
+  return signals;
+};
+
+/**
+ * The executors of the blocks of `plugins`, by block type (`<pluginId>_<name>`): each one emits the signal of its block to the
+ * scripts of `host`, once, for the player who plays the workflow, with the fields of its form only. A workflow without a player
+ * (the start of a map) emits nothing. The workflow goes on when the listeners are done.
+ */
+export const studioPluginBlockExecutors = (host: StudioScriptHost, plugins: readonly StudioPlugin[]): CustomBlockExecutors => {
+  const executors: CustomBlockExecutors = {};
+  for (const plugin of plugins) {
+    for (const [name, block] of Object.entries(plugin.blocks ?? {})) {
+      const signal = studioPluginBlockSignal(plugin.pluginId, name);
+      const fields = blockFields(block);
+      executors[studioPluginBlockType(plugin.pluginId, name)] = async (context, params) => {
+        const player = context.player;
+        if (!player || !host.emit) return;
+        const payload = Object.fromEntries(fields.filter((field) => params?.[field] !== undefined).map((field) => [field, params[field]]));
+        const map = context.map ?? (typeof player.getCurrentMap === "function" ? player.getCurrentMap() : null) ?? null;
+        await host.emit(signal, payload, { player, event: context.event ?? null, map });
+      };
+    }
+  }
+  return executors;
+};
+
 /** The id a script of a plugin is installed under: the plugin id prefixes it, a script name is unique in its plugin. */
 export const studioPluginScriptId = (pluginId: string, scriptName: string): string => `${pluginId}/${scriptName}`;
 
@@ -31,7 +110,8 @@ const installedByHost = new WeakMap<StudioScriptHost, Map<string, number | undef
 
 /**
  * Makes the scripts of a host the ones of `plugins`: installs the scripts that are new or whose plugin version changed,
- * and uninstalls the ones of a plugin that is gone, disabled or no longer has the script. A script the host refused is
+ * and uninstalls the ones of a plugin that is gone, disabled or no longer has the script. Before that, gives the host the plugins
+ * (`setPlugins`) and the signals of their blocks (`setSignals`), so their scripts may listen to them. A script the host refused is
  * left out and tried again at the next synchronisation. The scripts the host got from elsewhere are not touched.
  */
 export const syncStudioPluginsToScripts = (host: StudioScriptHost, plugins: readonly StudioPlugin[]): StudioPluginSyncReport => {
@@ -39,6 +119,9 @@ export const syncStudioPluginsToScripts = (host: StudioScriptHost, plugins: read
   installedByHost.set(host, installed);
   const report: StudioPluginSyncReport = { installed: [], removed: [], refused: [] };
   const wanted = new Set<string>();
+  // before the scripts: a script of a plugin may listen to the signal of a block, of its plugin or of another one
+  host.setPlugins?.(plugins);
+  host.setSignals?.(studioPluginBlockSignals(plugins));
 
   for (const plugin of plugins) {
     for (const script of plugin.scripts ?? []) {

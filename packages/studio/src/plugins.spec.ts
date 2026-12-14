@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { studioPluginScriptId, syncStudioPluginsToScripts, type StudioScriptHost } from "./plugins";
+import {
+  studioPluginBlockExecutors,
+  studioPluginBlockSignals,
+  studioPluginBlockType,
+  studioPluginScriptId,
+  syncStudioPluginsToScripts,
+  type StudioScriptHost,
+} from "./plugins";
 
 const plugin = (pluginId: string, version: number, ...names: string[]) => ({
   pluginId,
@@ -78,5 +85,62 @@ describe("plugins installed in the script host", () => {
     const b = createHost();
     syncStudioPluginsToScripts(a, [plugin("quests", 1, "main")]);
     expect(syncStudioPluginsToScripts(b, [plugin("quests", 1, "main")]).installed).toEqual(["quests/main"]);
+  });
+});
+
+// Issue #544: the blocks of events a plugin declares emit a signal to the scripts.
+describe("blocks of the plugins", () => {
+  const quests = {
+    pluginId: "quests",
+    version: 1,
+    scripts: [{ name: "main", tree: { type: "Program" } }],
+    blocks: {
+      finish: {
+        label: "Finish a quest",
+        schema: { type: "object", properties: { questId: { type: "string", description: "The quest" }, reward: { type: "integer" }, tags: { type: "array", items: { type: "string" } }, extra: { type: "null" } } },
+      },
+    },
+  };
+
+  it("describes the signal of each block with the fields of its form", () => {
+    expect(studioPluginBlockType("quests", "finish")).toBe("quests_finish");
+    expect(studioPluginBlockSignals([quests])).toEqual({
+      "quests.finish": {
+        doc: "The block « Finish a quest » ran",
+        payload: { questId: { type: "string", doc: "The quest" }, reward: { type: "number" }, tags: { type: "string[]" } },
+      },
+    });
+  });
+
+  it("gives the host the plugins and the signals before it installs their scripts", () => {
+    const calls: string[] = [];
+    const host = {
+      install: vi.fn(() => { calls.push("install"); return true; }),
+      uninstall: vi.fn(),
+      setPlugins: vi.fn(() => { calls.push("setPlugins"); }),
+      setSignals: vi.fn(() => { calls.push("setSignals"); }),
+    };
+    syncStudioPluginsToScripts(host, [quests]);
+    expect(calls).toEqual(["setPlugins", "setSignals", "install"]);
+    expect(host.setSignals).toHaveBeenCalledWith(expect.objectContaining({ "quests.finish": expect.any(Object) }));
+
+    // the plugin disabled: its signal is gone
+    syncStudioPluginsToScripts(host, []);
+    expect(host.setSignals).toHaveBeenLastCalledWith({});
+  });
+
+  it("emits the signal once, for the player of the workflow, with the fields of the block only", async () => {
+    const host = { install: vi.fn(), uninstall: vi.fn(), emit: vi.fn(async () => undefined) };
+    const executors = studioPluginBlockExecutors(host, [quests]);
+    const player = { id: "p1", getCurrentMap: () => "the map" };
+    const event = { id: "elder" };
+
+    await executors.quests_finish({ player, event } as any, { questId: "elder-help", reward: 5, id: "block-1", type: "quests_finish" });
+    expect(host.emit).toHaveBeenCalledTimes(1);
+    expect(host.emit).toHaveBeenCalledWith("quests.finish", { questId: "elder-help", reward: 5 }, { player, event, map: "the map" });
+
+    // the start of a map: no player, nothing is emitted
+    await executors.quests_finish({ player: null, event: null, map: {} } as any, { questId: "x" });
+    expect(host.emit).toHaveBeenCalledTimes(1);
   });
 });
