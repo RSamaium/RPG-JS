@@ -88,6 +88,7 @@
   import { resolveScaledGraphicBounds, resolveScaledHitboxAnchor, scaleHitboxForGraphicDisplay, toPositiveNumber } from "./character-hitbox";
   import { inject } from "../core/inject";  
   import { Direction, Animation } from "@rpgjs/common";
+  import { combineHeldDirections } from "../services/movementInput";
   import { normalizeEventComponent } from "../Game/EventComponentResolver";
   import Hit from "./effects/hit.ce";
   import PlayerComponents from "./player-components.ce";
@@ -393,6 +394,9 @@
   const activeControlDirections = new Map();
   const activeControlDirectionReleaseTimers = new Map();
   const CONTROL_DIRECTION_RELEASE_GRACE_MS = 160;
+  // `diagonalMovement` of the client: the directions held now, in the order they were pressed (no release grace)
+  const diagonalMovement = () => client.globalConfig?.diagonalMovement === true;
+  const heldMoveDirections = new Map();
 
   const hasHeldDirection = () =>
     activeDirectionKeys.size > 0 || activeControlDirections.size > 0;
@@ -510,14 +514,25 @@
     return true;
   };
 
-  const processMovementInput = (input) => {
+  // The directions held, in the order they were pressed: the keyboard keys (tracked from the native events), else the
+  // controls held (joystick, gamepad).
+  const heldDirections = () => {
+    const keys = Array.from(new Set(activeDirectionKeys.values()));
+    return keys.length > 0 ? keys : Array.from(heldMoveDirections.values());
+  };
+
+  const processMovementInput = (direction) => {
     if (!canControls()) return;
+    const input = diagonalMovement()
+      ? combineHeldDirections(heldDirections(), direction)
+      : direction;
     publishMobileDebug("movement:input", { input });
     client.processInput({ input });
     playPredictedWalkAnimation();
   };
 
   const activateControlDirection = (name, directionInput) => {
+    if (!heldMoveDirections.has(name)) heldMoveDirections.set(name, directionInput);
     const releaseTimer = activeControlDirectionReleaseTimers.get(name);
     if (releaseTimer) {
       clearTimeout(releaseTimer);
@@ -530,6 +545,7 @@
   };
 
   const releaseControlDirection = (name) => {
+    heldMoveDirections.delete(name);
     const previousTimer = activeControlDirectionReleaseTimers.get(name);
     if (previousTimer) clearTimeout(previousTimer);
     activeControlDirectionReleaseTimers.set(name, setTimeout(() => {
@@ -562,6 +578,11 @@
 
   const actionBind = () => getKeyboardControlBind(keyboardControls.action);
   const keyboardEventId = (event) => `${event.keyCode}:${event.code}:${event.key}`;
+
+  // The page lost the focus: its key releases never come, so no key is held anymore.
+  const releaseHeldDirectionKeys = () => {
+    activeDirectionKeys.clear();
+  };
 
   const handleNativeActionWhileMoving = (event) => {
     const inputDirection = resolveKeyboardDirectionInput(event, keyboardControls);
@@ -1350,6 +1371,7 @@
     if (typeof document !== 'undefined') {
       document.removeEventListener('keydown', handleNativeActionWhileMoving);
       document.removeEventListener('keyup', handleNativeActionWhileMoving);
+      window.removeEventListener('blur', releaseHeldDirectionKeys);
     }
     removeTransitionSubscription?.unsubscribe();
     animationMovementSubscription.unsubscribe();
@@ -1379,6 +1401,7 @@
     if (typeof document !== 'undefined') {
       document.addEventListener('keydown', handleNativeActionWhileMoving);
       document.addEventListener('keyup', handleNativeActionWhileMoving);
+      window.addEventListener('blur', releaseHeldDirectionKeys);
     }
     hooks.callHooks("client-sprite-onAdd", sprite).subscribe()
     hooks.callHooks("client-sceneMap-onAddSprite", client.sceneMap, sprite).subscribe()
@@ -1462,7 +1485,19 @@
     guiService.guiInteraction(gui.name, name, data);
   };
 
+  // Two direction keys held on two axes (such as up and left): the keyboard directive sends no direction at all, so
+  // the player would stop. Send the move here: the diagonal (`diagonalMovement`), else the direction pressed last.
+  const processHeldKeyboardDiagonal = () => {
+    if (!isCurrentPlayer() || activeDirectionKeys.size < 2) return;
+    const held = Array.from(new Set(activeDirectionKeys.values()));
+    const vertical = held.some(direction => direction === Direction.Up || direction === Direction.Down);
+    const horizontal = held.some(direction => direction === Direction.Left || direction === Direction.Right);
+    if (!vertical || !horizontal) return;
+    processMovementInput(held[held.length - 1]);
+  };
+
   tick(() => {
+    processHeldKeyboardDiagonal();
     hooks.callHooks("client-sprite-onUpdate").subscribe()
   })
 </script>

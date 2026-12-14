@@ -75,3 +75,33 @@ export const normalizeDashInput = (
     cooldown,
   };
 };
+
+/**
+ * The move of the held directions, for the `diagonalMovement` option of the client.
+ *
+ * Two directions on two axes (such as up and left) make a diagonal: `{ type: "move", direction, vector }`, where the
+ * vector is normalized (the same speed as a straight move) and `direction`, where the player faces, is the direction
+ * pressed last, so a spritesheet of 4 directions still works. Opposite directions cancel each other. One direction, or
+ * none left after cancelling, gives back `pressed`, the plain direction of the key that sends this input.
+ *
+ * @param held - The directions held, in the order they were pressed (the last one pressed last).
+ * @param pressed - The direction of the key that sends this input.
+ */
+export const combineHeldDirections = (held: Direction[], pressed: Direction): RpgMovementInput => {
+  const directions = held.includes(pressed) ? held : [...held, pressed];
+  let x = 0;
+  let y = 0;
+  for (const direction of new Set(directions)) {
+    const vector = directionToVector(direction);
+    x += vector.x;
+    y += vector.y;
+  }
+  if (x === 0 || y === 0) {
+    // one axis: a straight move, toward the axis still held (or the key pressed when all cancel)
+    if (x === 0 && y === 0) return pressed;
+    return vectorToDirection({ x, y });
+  }
+  const length = Math.hypot(x, y);
+  const facing = directions[directions.length - 1];
+  return { type: "move", direction: facing, vector: { x: x / length, y: y / length } };
+};

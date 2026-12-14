@@ -13,9 +13,20 @@ export const isDashMovementInput = (input: any): input is {
 const isMoveMovementInput = (input: any): input is {
   type: "move";
   direction: Direction;
+  vector?: { x: number; y: number };
 } => input && typeof input === "object" && input.type === "move";
 
-export const normalizeServerMovementInput = (input: any): Direction | {
+/** A move in a direction that is not one of the 4 (a diagonal): `direction` is where the player faces. */
+export interface ServerVectorMoveInput {
+  type: "move";
+  direction: Direction;
+  vector: { x: number; y: number };
+}
+
+export const isVectorMoveInput = (input: any): input is ServerVectorMoveInput =>
+  isMoveMovementInput(input) && !!input.vector;
+
+export const normalizeServerMovementInput = (input: any): Direction | ServerVectorMoveInput | {
   type: "dash";
   direction: { x: number; y: number };
   additionalSpeed: number;
@@ -23,6 +34,13 @@ export const normalizeServerMovementInput = (input: any): Direction | {
   cooldown: number;
 } | null => {
   if (isMoveMovementInput(input)) {
+    // a vector from the client is only a direction: normalized, so a diagonal is not faster than a straight move
+    const x = Number(input.vector?.x ?? 0);
+    const y = Number(input.vector?.y ?? 0);
+    const length = Math.hypot(x, y);
+    if (input.vector && Number.isFinite(length) && length > 0) {
+      return { type: "move", direction: input.direction, vector: { x: x / length, y: y / length } };
+    }
     return input.direction;
   }
   if (!isDashMovementInput(input)) {

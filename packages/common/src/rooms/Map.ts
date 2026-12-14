@@ -97,6 +97,18 @@ const INTERACTION_SIDE_PADDING = 4;
 const DEFAULT_MAX_FIXED_STEPS_PER_TICK = 5;
 const DEFAULT_MAX_TICK_DELTA_MS = 250;
 
+/**
+ * The direction of a move given as a vector (a diagonal), normalized; `undefined` for a vector that is missing, not
+ * finite or zero, so that the move uses its 4-way direction.
+ */
+export function normalizeMoveVector(vector?: { x: number; y: number }): { x: number; y: number } | undefined {
+  const x = Number(vector?.x ?? 0);
+  const y = Number(vector?.y ?? 0);
+  const length = Math.hypot(x, y);
+  if (!Number.isFinite(length) || length === 0) return undefined;
+  return { x: x / length, y: y / length };
+}
+
 export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
   abstract players: RpgReadableSignal<Record<string, T>>;
   abstract events: RpgReadableSignal<Record<string, any>>;
@@ -524,7 +536,7 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
     }
   }
 
-  async movePlayer(player: T, direction: Direction) {
+  async movePlayer(player: T, direction: Direction, vector?: { x: number; y: number }) {
     // Calculate next position before movement
     const currentX = player.x();
     const currentY = player.y();
@@ -532,8 +544,12 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
 
     let nextX = currentX;
     let nextY = currentY;
-    
-    switch (direction) {
+    const move = normalizeMoveVector(vector);
+
+    if (move) {
+      nextX = currentX + move.x * speed;
+      nextY = currentY + move.y * speed;
+    } else switch (direction) {
       case Direction.Left:
         nextX = currentX - speed;
         break;
@@ -559,7 +575,7 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
       }
     }
     
-    this.moveBody(player, direction);
+    this.moveBody(player, direction, move);
   }
 
   /**
@@ -2127,12 +2143,13 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
    * Move a body in a direction
    * @private
    */
-  private moveBody(player: any, direction: Direction): boolean {
+  private moveBody(player: any, direction: Direction, vector?: { x: number; y: number }): boolean {
     const entity = this.physic.getEntityByUUID(player.id);
     if (!entity) return false;
 
     const speed = player.speed * this.speedScalar;
-    this.physic.moveEntity(entity, direction, speed);
+    // a vector (a diagonal) is normalized by the physics: the same speed as a straight move
+    this.physic.moveEntity(entity, normalizeMoveVector(vector) ?? direction, speed);
     entity.wakeUp();
     return true;
   }

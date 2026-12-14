@@ -190,6 +190,25 @@ The `action` binding also accepts an object when the action key should send a
 custom action input. This keeps the key generic in built-in components while
 letting the game decide which action and payload to send.
 
+#### Diagonal movement
+
+By default the player moves in 4 directions: with two direction keys held (such as up and left), the player moves
+toward the key pressed last. Set `diagonalMovement: true` to combine the held directions into a diagonal:
+
+```ts
+provideClientGlobalConfig({
+  diagonalMovement: true
+})
+```
+
+- A diagonal move has the same speed as a straight one.
+- The player still faces one of the 4 directions: the direction pressed last. A spritesheet of 4 directions works unchanged, and `directionFixed` still keeps the facing.
+- Opposite keys (left and right) cancel each other; the other key held still moves the player.
+- The same applies to the touch joystick and the gamepad, whose diagonals hold two directions.
+- In MMORPG mode the client predicts the diagonal and the server applies the same normalized vector. The server accepts a diagonal from any client, never faster than a straight move.
+
+Sprites with 8 facing directions are not supported yet.
+
 The `dash` binding is a movement input. In MMORPG mode the client predicts it
 locally through the same movement queue as directional inputs, while the server
 validates and acknowledges the dash position.
