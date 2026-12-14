@@ -67,8 +67,12 @@ import {
 // Import execution functions
 import {
   executeBlock as executeBlockCore,
-  executeBlocksRecursively as executeBlocksRecursivelyCore
+  executeBlocksRecursively as executeBlocksRecursivelyCore,
+  isEventEnded
 } from './executors/execution';
+
+export { EventEnded, isEventEnded } from './executors/execution';
+export { isDefeatHandledByBattleBlock } from './executors/start-battle';
 
 // ============================================================================
 // Default Block Executors Registry
@@ -259,7 +263,12 @@ export async function executeBlocksRecursively(
   executors: RuntimeBlockExecutorRegistry = defaultExecutors as unknown as RuntimeBlockExecutorRegistry,
   depth: number = 0
 ): Promise<void> {
-  return executeBlocksRecursivelyCore(blocks, context, executors, depth);
+  try {
+    await executeBlocksRecursivelyCore(blocks, context, executors, depth);
+  } catch (error) {
+    // A block ended the event (a game over): the event is over, not failed
+    if (!isEventEnded(error)) throw error;
+  }
 }
 
 // Re-export types for convenience
