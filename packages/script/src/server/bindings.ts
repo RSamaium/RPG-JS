@@ -273,10 +273,12 @@ export const DEFAULT_SIGNAL_BINDINGS: SignalBinding[] = [
     }),
   }),
   signalBinding<[RpgPlayer]>({
-    signal: "player.connect", scope: "player", hook: "onConnected",
+    // the game goes on without the scripts: a listener that waits would otherwise hold the connection of the player
+    signal: "player.connect", scope: "player", hook: "onConnected", background: true,
     emit: (player) => ({ payload: {}, context: { player } }),
   }),
   signalBinding<[RpgPlayer]>({
+    // waited for, so that what the scripts write is kept with the player; what waits for the player is refused (playerCannotAnswer)
     signal: "player.disconnect", scope: "player", hook: "onDisconnected",
     emit: (player) => ({ payload: {}, context: { player } }),
   }),

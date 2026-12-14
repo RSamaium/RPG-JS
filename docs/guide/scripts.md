@@ -100,8 +100,8 @@ installed, and a listener that fails does not stop the next one.
 | `player.itemEquip` | `onItemEquip` of the player: equips or takes off an item | `item`, `quantity`, `itemTags`, `equipped` |
 | `player.goldChange` | `onGoldChange` of the player | `gold` (the gold after the change), `delta` (negative when the player spends) |
 | `player.skillChange` | `onSkillChange` of the player | `action` (`learn`, `forget`), `skill`, `skillTags` |
-| `player.connect` | `onConnected` of the player | |
-| `player.disconnect` | `onDisconnected` of the player | |
+| `player.connect` | `onConnected` of the player, before it enters its first map. The game does not wait for it, and the player cannot answer anything yet (see [Greet a player](#greet-a-player)) | |
+| `player.disconnect` | `onDisconnected` of the player. The game waits for it, so what it writes is kept with the player; the player cannot answer anything | |
 | `battle.start` | `onStart` of the `battle` scope (a turn-based battle) | `troop`, `enemies` (tags) |
 | `battle.command` | `onCommand` of the `battle` scope; a script observes it and never refuses it | `skill`, `hero`, `target` (tags) |
 | `battle.end` | `onEnd` of the `battle` scope | `result`, `troop`, `enemies` |
@@ -138,6 +138,27 @@ Where the tags come from, on the server:
   kept in `event.tags`;
 - a map: the `tags` of its data (`map.data().tags`); a Studio game sets them from the tags of the map;
 - a record: its `tags` field in the database (`$data.get(type, id).tags` gives them too).
+
+### Greet a player
+
+A player who connects is on no map yet: nothing can be shown to them, and the game does not wait for the listeners of
+`player.connect`. A player who disconnects has left: the game waits for the listeners of `player.disconnect`, so what they write
+is kept, but nothing can be shown either. A call that **waits for the player** (`showText`, `showChoices`, `showInput`,
+`showCharacterSelect`, `callShop`, `callGameover`, `showSave`, `showLoad`, `startBattle`) is refused in both, when the script is
+checked and, when it is made through a function of the script, when it runs: the listener fails with the reason in the console of
+the server instead of keeping the player out of the game. Count the visits in `player.connect`, and greet in `player.joinMap`:
+
+```js
+on("player.connect", () => {
+  $player.setVariable("visits", ($player.getVariable("visits") ?? 0) + 1);
+});
+
+on("player.joinMap", () => {
+  if ($player.getVariable("greeted")) return;
+  $player.setVariable("greeted", true);
+  $player.showText("Welcome back, " + ($player.name || "adventurer"));
+});
+```
 
 ### Reply to a projectile
 
@@ -222,6 +243,11 @@ provideScripts({ bindings: [input], scripts })
 `describe` adds the signal to the catalog, so a script that listens to it has its filter checked against the payload. Several
 bindings may listen to the same hook. Return nothing from `emit` to emit nothing. The context is the player; the room, the map and
 the event are the ones of the player unless you give them. `DEFAULT_SIGNAL_BINDINGS` lists the ones of the game.
+
+A hook of the game that should not wait for the scripts (the connection, a step the engine must finish) takes `background: true`:
+the hook goes on, and a player whose listeners of the signal still run skips it. When the player cannot answer anything as the
+signal fires, say why in its `describe` with `playerCannotAnswer`: the calls that wait for the player are then refused in its
+listeners, with that reason.
 
 A plugin that has its own events adds its signals with the `signals` option of `ScriptService` and sends them with `service.emit`
 (see below).
