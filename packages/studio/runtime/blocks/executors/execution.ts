@@ -203,7 +203,8 @@ export async function executeBlocksRecursively(
         try {
           await playCinematicSequence(context, batch.map((cinematic) => cinematic.data as BlockParamsMap['show_cinematic']));
         } catch (error) {
-          notifyBlockExecution({ ...records[0], phase: 'error', error });
+          // one sequence failed: every block of it, each told as started, is told as failed
+          records.forEach((record, i) => notifyBlockExecution({ ...record, phase: 'error', error }, { sameError: i > 0 }));
           throw error;
         }
         for (const record of records) notifyBlockExecution({ ...record, phase: 'end' });

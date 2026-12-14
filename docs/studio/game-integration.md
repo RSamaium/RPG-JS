@@ -585,13 +585,17 @@ stop()
 | `error` | the executor threw; the error still stops the workflow |
 | `missing` | no executor exists for the type of the block; the block is skipped |
 
-An error is told once, by the block that threw it, even when a parent block that
-runs its own children (`show_choices`, `conditional_branch`) throws it again. An
+An error is told once in a run, by the block that threw it, even when a parent block
+that runs its own children (`show_choices`, `conditional_branch`) throws it again; the
+same error thrown in another run is told again. An
 observer that throws does not stop the game: its error is caught and logged as a
 warning. Adjacent `show_cinematic` blocks play as one sequence, and each block is
-still told. `depth` is 0 for the blocks of the workflow, and one more for the
-children of a block and for the blocks a block runs itself: the answer chosen in
-`show_choices`, a branch of `conditional_branch`, the blocks of a Common Event.
+still told: when the sequence fails, each of its blocks is told as failed. `depth`
+is 0 for the blocks of the workflow, and one more for the children of a block and
+for the blocks a block runs itself: the answer chosen in `show_choices`, a branch of
+`conditional_branch`, the blocks of a Common Event, or the blocks a custom executor
+runs with `executeBlocksRecursively` (from `@rpgjs/studio/runtime`, where
+`observeBlockExecution` is exported too).
 
 The same Studio enemy definition can be placed on a map more than once. The
 runtime keeps the first placement's legacy id and assigns deterministic ids

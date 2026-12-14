@@ -3,6 +3,8 @@ import { executeBlocksRecursively } from '../runtime/blocks/executors/execution'
 import { show_choices } from '../runtime/blocks/executors/show-choices';
 import { observeBlockExecution, type BlockExecutionRecord } from '../runtime/blocks/executors/observer';
 import { observeBlockExecution as observeFromServer } from '../src';
+import { observeBlockExecution as observeFromRuntime, executeBlocksRecursively as publicExecuteBlocks } from '../runtime';
+import { show_cinematic } from '../runtime/blocks/executors/show-cinematic';
 
 // Issue #540: a tool around a Studio game (the journal of a test play) needs to know which blocks run and which fail.
 
@@ -133,4 +135,58 @@ describe('observeBlockExecution', () => {
 
     expect(fromServer).toEqual(['start:wait', 'end:wait']);
   });
+
+  test('is exported by @rpgjs/studio/runtime too', () => {
+    expect(observeFromRuntime).toBe(observeBlockExecution);
+  });
+
+  test('the blocks a custom executor runs with the public executeBlocksRecursively are one level below it', async () => {
+    const { records } = record();
+    const executors: Record<string, unknown> = {
+      wait: vi.fn(async () => {}),
+      my_branch: vi.fn(async (context: any, params: any) => {
+        await publicExecuteBlocks(params.children, context, context.executors);
+      }),
+    };
+    const context = contextWith(executors);
+
+    await executeBlocksRecursively([
+      { id: 'branch', type: 'my_branch', data: { children: [{ id: 'inner', type: 'wait', data: { duration: 0 } }] } },
+    ] as any, context, executors as any);
+
+    const depthOf = (id: string) => records.find((entry) => entry.blockId === id && entry.phase === 'start')?.depth;
+    expect([depthOf('branch'), depthOf('inner')]).toEqual([0, 1]);
+  });
+
+  test('a sequence of cinematic blocks that fails tells each of its blocks as failed', async () => {
+    const { steps } = record();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failure = new Error('video missing');
+    const executors = { show_cinematic };
+    const context = contextWith(executors, { gui: () => ({ open: async () => { throw failure; } }) });
+
+    await expect(executeBlocksRecursively([
+      { id: 'intro', type: 'show_cinematic', data: { video: 'a' } },
+      { id: 'outro', type: 'show_cinematic', data: { video: 'b' } },
+    ] as any, context, executors as any)).rejects.toBe(failure);
+
+    expect(steps()).toEqual([
+      'start:show_cinematic#intro', 'start:show_cinematic#outro',
+      'error:show_cinematic#intro', 'error:show_cinematic#outro',
+    ]);
+  });
+
+  test('the same error thrown in another run is told again', async () => {
+    const { steps } = record();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    const failure = new Error('shared failure');
+    const executors = { change_item: vi.fn(async () => { throw failure; }) };
+    const blocks = [{ id: 'give', type: 'change_item', data: { itemId: 'potion' } }] as any;
+
+    await expect(executeBlocksRecursively(blocks, contextWith(executors), executors as any)).rejects.toBe(failure);
+    await expect(executeBlocksRecursively(blocks, contextWith(executors), executors as any)).rejects.toBe(failure);
+
+    expect(steps().filter((step) => step.startsWith('error'))).toEqual(['error:change_item#give', 'error:change_item#give']);
+  });
 });
+
