@@ -45,6 +45,7 @@ import {
   tacticalUnit,
 } from "../../tactical-rpg/src/server";
 import { provideTacticalClient } from "../../tactical-rpg/src/client";
+import { provideScripts } from "../../script/src/server";
 
 /**
  * End-to-end MMORPG harness: a real Node HTTP/WebSocket server hosting the
@@ -188,6 +189,29 @@ describe("MMORPG end-to-end", () => {
     expect((engine as any).webSocket.getCurrentRoom()).toBe("map-map1");
     expect(currentPlayer.x()).toBe(100);
     expect(currentPlayer.y()).toBe(100);
+  });
+
+  test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {
+    // The order of docs/guide/scripts.md: the lobby must see the Scripts module even though it is given last.
+    const logs: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer, [
+      provideScripts({
+        scripts: [{ id: "welcome", source: `on("player.connect", () => { log("connected"); });` }],
+        onLog: (entry) => logs.push(`${entry.script}:${entry.message}`),
+      }),
+    ]);
+
+    const engine = await startClient(server.host);
+    await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    await waitFor(() => logs.includes("welcome:connected"), "the player.connect script");
+    expect(logs).toEqual(["welcome:connected"]);
   });
 
   test("runs client engine and scene hooks in MMORPG mode", async () => {
