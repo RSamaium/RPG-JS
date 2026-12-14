@@ -65,6 +65,12 @@ export interface SignalBinding<TArgs extends unknown[] = unknown[]> {
    */
   background?: boolean;
   /**
+   * With `background`: each call of the hook runs the scripts, even when they still run for this signal and this player. For a
+   * hook called once per occasion (`onConnected`): a player who connects again while a listener of the last connection still waits
+   * gets the listeners of this connection too.
+   */
+  overlap?: boolean;
+  /**
    * The hook asks the scripts before the game acts, and waits for no promise: the signal is emitted with `ScriptService.emitSync`
    * and the hook returns the reply (its `reply` in the catalog), or nothing. `emit` must then answer at once (no promise).
    */
@@ -274,7 +280,8 @@ export const DEFAULT_SIGNAL_BINDINGS: SignalBinding[] = [
   }),
   signalBinding<[RpgPlayer]>({
     // the game goes on without the scripts: a listener that waits would otherwise hold the connection of the player
-    signal: "player.connect", scope: "player", hook: "onConnected", background: true,
+    // overlap: a player who connects again runs it again, even when a listener of the last connection still waits
+    signal: "player.connect", scope: "player", hook: "onConnected", background: true, overlap: true,
     emit: (player) => ({ payload: {}, context: { player } }),
   }),
   signalBinding<[RpgPlayer]>({

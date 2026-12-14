@@ -160,6 +160,10 @@ on("player.joinMap", () => {
 });
 ```
 
+Each connection runs the listeners of `player.connect`, even when a listener of the last connection still waits (`wait`, `$http`).
+Such a listener is not stopped when the player leaves: what it writes after `player.disconnect` is not saved with the player. Write
+what must be kept before the listener waits.
+
 ### Reply to a projectile
 
 `event.projectileHit` and `player.projectileHit` are asked **before** the projectile decides what to do. A listener can return

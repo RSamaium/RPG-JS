@@ -84,6 +84,39 @@ describe("the hooks of the connection, with a real player of RPGJS", () => {
     await vi.waitFor(() => expect(lines).toEqual(["connect"]), { timeout: 2000, interval: 10 });
   });
 
+  it("runs the listeners of player.connect again for a new connection, while a listener of the last one still waits", async () => {
+    const lines: string[] = [];
+    const service = new ScriptService({
+      scripts: [{ id: "slow", source: `on("player.connect", () => { log("connect"); wait(30); log("connect done"); });` }],
+      onLog: (entry) => lines.push(entry.message),
+    });
+    const { player, hooks } = await start(service);
+
+    await hooks.onConnected(player);
+    await vi.waitFor(() => expect(lines).toEqual(["connect"]), { timeout: 2000, interval: 10 });
+    // the player leaves and comes back: the first listener still waits
+    await hooks.onDisconnected(player);
+    await hooks.onConnected(player);
+    await vi.waitFor(() => expect(lines).toEqual(["connect", "connect"]), { timeout: 2000, interval: 10 });
+  });
+
+  it("still skips the ticks of a player whose map.tick listener waits", async () => {
+    const lines: string[] = [];
+    const service = new ScriptService({
+      scripts: [{ id: "slow-clock", source: `on("map.tick", () => { log("tick"); wait(30); });` }],
+      onLog: (entry) => lines.push(entry.message),
+    });
+    const { player } = await start(service);
+    const map = player.getCurrentMap()!;
+    const onTick = (scriptHooks(service).map as Record<string, (...args: unknown[]) => Promise<void>>).onTick;
+
+    await onTick(map, { deltaMs: 16, tick: 1 });
+    await onTick(map, { deltaMs: 16, tick: 2 });
+    await vi.waitFor(() => expect(lines).toEqual(["tick"]), { timeout: 2000, interval: 10 });
+    await new Promise((r) => setTimeout(r, 50));
+    expect(lines).toEqual(["tick"]);
+  });
+
   it("waits for the listeners of player.disconnect, so that what they write is kept with the player", async () => {
     const service = new ScriptService({ scripts: [{ id: "bye", source: `on("player.disconnect", () => { $player.setVariable("left", true); });` }] });
     const { player, hooks } = await start(service);

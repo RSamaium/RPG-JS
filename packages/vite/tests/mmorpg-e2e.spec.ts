@@ -397,7 +397,7 @@ describe("MMORPG end-to-end", () => {
       scripts: [
         // through a function, so that the check of the script lets it in: the call fails when it is made
         { id: "welcome", source: `function greet() { $player.showText("Welcome back"); }\non("player.connect", () => { greet(); });\non("player.joinMap", () => { log("joinMap"); });` },
-        { id: "slow", source: `on("player.connect", () => { log("connect"); wait(2); log("connect done"); });` },
+        { id: "slow", source: `on("player.connect", () => { log("connect"); wait(4); log("connect done"); });` },
       ],
       onLog: (entry) => lines.push(entry.message),
     });
@@ -417,9 +417,10 @@ describe("MMORPG end-to-end", () => {
       const engine = await startClient(server.host);
       await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player on the map");
       await waitFor(() => lines.includes("joinMap"), "the listener of player.joinMap");
-      // on the map while the listener that waits still runs
-      expect(lines).toContain("connect");
-      expect(lines).not.toContain("connect done");
+      // on the map while the listener that waits still ran: the order of the lines says it, whatever the speed of the machine
+      await waitFor(() => lines.includes("connect done"), "the end of the listener that waits");
+      expect(lines.indexOf("connect")).toBeLessThan(lines.indexOf("joinMap"));
+      expect(lines.indexOf("joinMap")).toBeLessThan(lines.indexOf("connect done"));
 
       // the failures of a signal are reported once all its listeners are done
       await waitFor(() => /"welcome" failed on "player\.connect"/.test(errorText()), "the report of the refused call");
