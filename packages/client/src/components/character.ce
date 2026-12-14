@@ -521,6 +521,22 @@
     return keys.length > 0 ? keys : Array.from(heldMoveDirections.values());
   };
 
+  // The keyboard directions held, when they are on two axes (such as up and left); else null.
+  const keyboardDirectionsOnTwoAxes = () => {
+    if (activeDirectionKeys.size < 2) return null;
+    const held = Array.from(new Set(activeDirectionKeys.values()));
+    const vertical = held.some(direction => direction === Direction.Up || direction === Direction.Down);
+    const horizontal = held.some(direction => direction === Direction.Left || direction === Direction.Right);
+    return vertical && horizontal ? held : null;
+  };
+
+  // A direction sent by a control (keyboard directive, joystick, gamepad). While the keyboard holds two axes, the tick
+  // sends the move (`processHeldKeyboardDiagonal`): one move per frame, never one per key.
+  const processControlDirection = (direction) => {
+    if (keyboardDirectionsOnTwoAxes()) return;
+    processMovementInput(direction);
+  };
+
   const processMovementInput = (direction) => {
     if (!canControls()) return;
     const input = diagonalMovement()
@@ -577,7 +593,8 @@
   };
 
   const actionBind = () => getKeyboardControlBind(keyboardControls.action);
-  const keyboardEventId = (event) => `${event.keyCode}:${event.code}:${event.key}`;
+  // The physical key: `event.key` changes with Shift (`w` then `W`), so a key released with Shift held would stay held.
+  const keyboardEventId = (event) => event.code || String(event.keyCode);
 
   // The page lost the focus: its key releases never come, so no key is held anymore.
   const releaseHeldDirectionKeys = () => {
@@ -621,7 +638,7 @@
       bind: movementBindings().down,
       keyDown() {
         activateControlDirection('down', Direction.Down)
-        processMovementInput(Direction.Down)
+        processControlDirection(Direction.Down)
       },
       keyUp() {
         releaseControlDirection('down')
@@ -632,7 +649,7 @@
       bind: movementBindings().up,
       keyDown() {
         activateControlDirection('up', Direction.Up)
-        processMovementInput(Direction.Up)
+        processControlDirection(Direction.Up)
       },
       keyUp() {
         releaseControlDirection('up')
@@ -643,7 +660,7 @@
       bind: movementBindings().left,
       keyDown() {
         activateControlDirection('left', Direction.Left)
-        processMovementInput(Direction.Left)
+        processControlDirection(Direction.Left)
       },
       keyUp() {
         releaseControlDirection('left')
@@ -654,7 +671,7 @@
       bind: movementBindings().right,
       keyDown() {
         activateControlDirection('right', Direction.Right)
-        processMovementInput(Direction.Right)
+        processControlDirection(Direction.Right)
       },
       keyUp() {
         releaseControlDirection('right')
@@ -1487,12 +1504,12 @@
 
   // Two direction keys held on two axes (such as up and left): the keyboard directive sends no direction at all, so
   // the player would stop. Send the move here: the diagonal (`diagonalMovement`), else the direction pressed last.
+  // This tick is then the only source of the move: the keyboard directive may also send the directions held (letter
+  // keys, or a CanvasEngine that applies both keys of a diagonal), which would make the player zigzag between them.
   const processHeldKeyboardDiagonal = () => {
-    if (!isCurrentPlayer() || activeDirectionKeys.size < 2) return;
-    const held = Array.from(new Set(activeDirectionKeys.values()));
-    const vertical = held.some(direction => direction === Direction.Up || direction === Direction.Down);
-    const horizontal = held.some(direction => direction === Direction.Left || direction === Direction.Right);
-    if (!vertical || !horizontal) return;
+    if (!isCurrentPlayer()) return;
+    const held = keyboardDirectionsOnTwoAxes();
+    if (!held) return;
     processMovementInput(held[held.length - 1]);
   };
 
