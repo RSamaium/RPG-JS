@@ -5612,6 +5612,7 @@
       "playStudioSkillVisualEffect",
       "playStudioVisualEffect",
       "provideStudioGame",
+      "refreshStudioDatabase",
       "registerStudioMapExtension",
       "resolveStudioEventDisplay",
       "resolveStudioHotbarSettings",
