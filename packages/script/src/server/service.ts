@@ -204,7 +204,7 @@ export class ScriptService {
    * })
    * ```
    */
-  setSignals(signals: Record<string, SignalDesc>): void {
+  setSignals(signals: Record<string, SignalDesc>): string[] {
     const added: Record<string, SignalDesc> = {};
     for (const [name, desc] of Object.entries(signals ?? {})) {
       if (Object.prototype.hasOwnProperty.call(this.fixedSignals, name)) {
@@ -215,6 +215,7 @@ export class ScriptService {
     }
     // the registry and the compiler read this description: the signals change in place
     (this.description as { signals?: Record<string, SignalDesc> }).signals = { ...this.fixedSignals, ...added };
+    return Object.keys(added);
   }
 
   uninstall(id: string): void {

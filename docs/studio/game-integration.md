@@ -462,6 +462,8 @@ With `scripts` given to `provideStudioGame`, the runtime links them:
 - An event, a map, an item or a skill that runs the block emits the signal once, for the player who plays the workflow, with the fields of the block only, and goes on when the listeners are done.
 - A workflow without a player (the start of a map) emits nothing.
 - A plugin disabled or removed: its blocks no longer run (no executor) and their signals are gone.
+- A block whose signal is already a signal of the game (a plugin `battle` with a block `end` gives `battle.end`) emits nothing, with a warning: a plugin cannot fake a signal of the game.
+- A block whose type is a block of Studio (`show_text`...) is ignored, with a warning: a plugin never replaces a block of Studio. Only the game can, with `blockExecutors`.
 - An executor of the game (`blockExecutors`) for the same block type wins over the one of the plugin.
 
 A shared runtime (`resolveStartup`) links them itself: `studioPluginBlockExecutors(scripts, plugins)` makes the executors, and `syncStudioPluginsToScripts` sets the signals. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.

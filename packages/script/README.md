@@ -109,7 +109,7 @@ it has none: filter on a kind of thing rather than on a name with `where: { "eve
 
 ### Signals added while the game runs
 
-The signals given to the constructor (`new ScriptService({ signals })`) are fixed. Signals that come later, such as the blocks of the plugins of a Studio project, are set with `setSignals`: each call replaces the signals the previous one added, and the signals of the game and of the constructor stay (a name among them is ignored, with a warning). Scripts installed from then on may listen to them, and `emit` sends them.
+The signals given to the constructor (`new ScriptService({ signals })`) are fixed. Signals that come later, such as the blocks of the plugins of a Studio project, are set with `setSignals`: each call replaces the signals the previous one added, and the signals of the game and of the constructor stay (a name among them is ignored, with a warning). It returns the names it accepted. Scripts installed from then on may listen to them, and `emit` sends them.
 
 ```ts
 scripts.setSignals({

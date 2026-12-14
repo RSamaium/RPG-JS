@@ -35,8 +35,9 @@ describe("ScriptService.setSignals", () => {
     const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
     const scripts = new ScriptService({ signals: { "shop.open": { payload: {} } } });
 
-    scripts.setSignals({ "quests.finish": finish });
-    scripts.setSignals({ "quests.start": { payload: {} }, "player.levelUp": { payload: {} } });
+    expect(scripts.setSignals({ "quests.finish": finish })).toEqual(["quests.finish"]);
+    // the names it accepted: never a signal of the game
+    expect(scripts.setSignals({ "quests.start": { payload: {} }, "player.levelUp": { payload: {} } })).toEqual(["quests.start"]);
 
     const signals = scripts.description.signals ?? {};
     expect(signals["quests.finish"]).toBeUndefined();

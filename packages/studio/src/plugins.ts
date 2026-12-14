@@ -15,8 +15,12 @@ export interface StudioScriptInstall {
 export interface StudioScriptHost {
   install(script: StudioScriptInstall): boolean | void;
   uninstall(id: string): void;
-  /** Sets the signals added while the game runs: the ones of the blocks of the plugins, given before their scripts are installed. */
-  setSignals?(signals: Record<string, StudioPluginSignal>): void;
+  /**
+   * Sets the signals added while the game runs: the ones of the blocks of the plugins, given before their scripts are installed.
+   * Returns the names it accepted: a name that is already a signal of the game (`battle.end`...) is refused, and the block that
+   * would emit it emits nothing.
+   */
+  setSignals?(signals: Record<string, StudioPluginSignal>): string[] | void;
   /** Emits a signal to the scripts: what a block of a plugin does when an event runs it. */
   emit?(signal: string, payload: Record<string, unknown>, context: { player: any; event?: any; map?: any }): unknown;
   /** Given the enabled plugins of the project before their scripts are installed. */
@@ -94,6 +98,8 @@ export const studioPluginBlockExecutors = (host: StudioScriptHost, plugins: read
       executors[studioPluginBlockType(plugin.pluginId, name)] = async (context, params) => {
         const player = context.player;
         if (!player || !host.emit) return;
+        // a signal the host refused (a signal of the game, such as `battle.end`) is never emitted by a block of a plugin
+        if (!isSignalAccepted(host, signal)) return;
         const payload = Object.fromEntries(fields.filter((field) => params?.[field] !== undefined).map((field) => [field, params[field]]));
         const map = context.map ?? (typeof player.getCurrentMap === "function" ? player.getCurrentMap() : null) ?? null;
         await host.emit(signal, payload, { player, event: context.event ?? null, map });
@@ -101,6 +107,24 @@ export const studioPluginBlockExecutors = (host: StudioScriptHost, plugins: read
     }
   }
   return executors;
+};
+
+const acceptedSignalsByHost = new WeakMap<StudioScriptHost, Set<string>>();
+const warnedRefusedSignals = new WeakMap<StudioScriptHost, Set<string>>();
+
+// Until `setSignals` said which names it accepted, no signal of a block is accepted: a block runs after the synchronisation.
+// A host whose `setSignals` returns nothing accepted them all.
+const isSignalAccepted = (host: StudioScriptHost, signal: string): boolean => {
+  if (!host.setSignals) return true;
+  const accepted = acceptedSignalsByHost.get(host);
+  if (accepted?.has(signal)) return true;
+  const warned = warnedRefusedSignals.get(host) ?? new Set<string>();
+  warnedRefusedSignals.set(host, warned);
+  if (!warned.has(signal)) {
+    warned.add(signal);
+    console.warn(`[studio] the block of a plugin emitting "${signal}" emits nothing: the scripts refused this signal`);
+  }
+  return false;
 };
 
 /** The id a script of a plugin is installed under: the plugin id prefixes it, a script name is unique in its plugin. */
@@ -121,7 +145,11 @@ export const syncStudioPluginsToScripts = (host: StudioScriptHost, plugins: read
   const wanted = new Set<string>();
   // before the scripts: a script of a plugin may listen to the signal of a block, of its plugin or of another one
   host.setPlugins?.(plugins);
-  host.setSignals?.(studioPluginBlockSignals(plugins));
+  if (host.setSignals) {
+    const signals = studioPluginBlockSignals(plugins);
+    const accepted = host.setSignals(signals);
+    acceptedSignalsByHost.set(host, new Set(Array.isArray(accepted) ? accepted : Object.keys(signals)));
+  }
 
   for (const plugin of plugins) {
     for (const script of plugin.scripts ?? []) {

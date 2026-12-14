@@ -143,4 +143,41 @@ describe("blocks of the plugins", () => {
     await executors.quests_finish({ player: null, event: null, map: {} } as any, { questId: "x" });
     expect(host.emit).toHaveBeenCalledTimes(1);
   });
+
+  it("never emits a signal the host refused, such as a signal of the game", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // a plugin `battle` with a block `end`: its signal would be `battle.end`, a signal of the game
+    const battle = { pluginId: "battle", version: 1, blocks: { end: { label: "End", schema: { properties: {} } }, cheer: { label: "Cheer", schema: { properties: {} } } } };
+    const host = {
+      install: vi.fn(),
+      uninstall: vi.fn(),
+      setSignals: vi.fn((signals: Record<string, unknown>) => Object.keys(signals).filter((name) => name !== "battle.end")),
+      emit: vi.fn(async () => undefined),
+    };
+    const executors = studioPluginBlockExecutors(host, [battle as any]);
+    const player = { id: "p1", getCurrentMap: () => null };
+
+    // before the synchronisation, nothing is known to be accepted
+    await executors.battle_cheer({ player } as any, {});
+    expect(host.emit).not.toHaveBeenCalled();
+
+    syncStudioPluginsToScripts(host, [battle as any]);
+    await executors.battle_end({ player } as any, {});
+    await executors.battle_end({ player } as any, {});
+    await executors.battle_cheer({ player } as any, {});
+    expect(host.emit).toHaveBeenCalledTimes(1);
+    expect(host.emit).toHaveBeenCalledWith("battle.cheer", {}, expect.anything());
+    // told once per signal
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('"battle.end"'))).toHaveLength(1);
+    warn.mockRestore();
+  });
+
+  it("emits every signal when the host's setSignals says nothing", async () => {
+    const host = { install: vi.fn(), uninstall: vi.fn(), setSignals: vi.fn(), emit: vi.fn(async () => undefined) };
+    const executors = studioPluginBlockExecutors(host, [quests]);
+    syncStudioPluginsToScripts(host, [quests]);
+    await executors.quests_finish({ player: { id: "p1", getCurrentMap: () => null } } as any, { questId: "q" });
+    expect(host.emit).toHaveBeenCalledTimes(1);
+  });
 });
+
