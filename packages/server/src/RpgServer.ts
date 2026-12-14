@@ -12,7 +12,7 @@ import { RpgEvent } from "./Player/Player"
 import type { MaybePromise, RpgMapChangeTarget, RpgPlayerSnapshot, RpgSyncSchema } from "./Player/types"
 import type { EventPosOption, RpgTouchContext } from "./rooms/map"
 import type { DamageFormulas } from "./Player/BattleManager"
-import type { SkillChangePayload } from "./Player/SkillManager"
+import type { SkillChangePayload, SkillUsePayload } from "./Player/SkillManager"
 import type { HotbarChangePayload } from "./Player/HotbarManager"
 import type {
     ProjectileDestroyHookContext,
@@ -412,6 +412,16 @@ export interface RpgPlayerHooks<TAuthData = unknown> {
     * @memberof RpgPlayerHooks
     */
     onSkillChange?: (player: RpgPlayer, payload: SkillChangePayload) => MaybePromise<void>
+
+    /**
+    *  When the player uses a skill with success (`player.useSkill`, a hotbar slot), whatever runs it: the native rule or a
+    *  battle system registered with `registerSkillUseHandler` (such as Action Battle). Called once per use, after the
+    *  `onUse` hook of the skill; a use that is refused (not learned, not enough SP, silence, a missed hit rate) calls nothing.
+    *
+    * @prop { (player: RpgPlayer, payload: SkillUsePayload) => void | Promise<void> } [onSkillUse]
+    * @memberof RpgPlayerHooks
+    */
+    onSkillUse?: (player: RpgPlayer, payload: SkillUsePayload) => MaybePromise<void>
 
     /**
     *  When an item is added to the inventory of the player. Called in addition to the `onAdd` hook of the item.

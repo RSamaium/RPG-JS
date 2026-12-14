@@ -74,7 +74,7 @@ const PROJECTILE: SignalDesc["payload"] = {
 
 /**
  * The signals of the game: `player.joinRoom`, `player.leaveRoom`, `player.joinMap`, `player.leaveMap`, `player.levelUp`, `player.dead`,
- * `player.itemAdd`, `player.itemRemove`, `player.itemUse`, `player.itemEquip`, `player.goldChange`, `player.skillChange`, `player.connect`, `player.disconnect`, `battle.start`, `battle.command`, `battle.end`, `combat.hit`, `map.tick`, `event.action`,
+ * `player.itemAdd`, `player.itemRemove`, `player.itemUse`, `player.itemEquip`, `player.goldChange`, `player.skillChange`, `player.skillUse`, `player.connect`, `player.disconnect`, `battle.start`, `battle.command`, `battle.end`, `combat.hit`, `map.tick`, `event.action`,
  * `event.touch`, `event.arrived`, `player.touchTile`. The room ones fire in every kind of room; the map and event ones only in a map.
  * A plugin adds its own with the `signals` option of `ScriptService`.
  */
@@ -129,6 +129,14 @@ export const GAME_SIGNALS: Record<string, SignalDesc> = {
       action: { type: "string", doc: '"learn" or "forget".' },
       skill: { type: "string", doc: "Id of the skill." },
       skillTags: TAG_LIST("the skill in the database", "skillTags", "fire"),
+    },
+  },
+  "player.skillUse": {
+    doc: "A player uses a skill with success, on the map or in a battle, whatever battle system runs it. A use that is refused (not enough SP, a missed hit) is not told.",
+    payload: {
+      skill: { type: "string", doc: "Id of the skill." },
+      skillTags: TAG_LIST("the skill in the database", "skillTags", "heal"),
+      targets: { type: "number", doc: "How many targets the skill was used on: 0 for a skill used without a target." },
     },
   },
   "player.connect": { doc: "A player connects to the game.", payload: {} },

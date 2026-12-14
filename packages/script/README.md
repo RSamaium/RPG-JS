@@ -91,6 +91,7 @@ scripts while the game runs, and give `signals` to add the signals of a plugin: 
 | `player.itemEquip` | `onItemEquip` | `item`, `quantity`, `itemTags`, `equipped` |
 | `player.goldChange` | `onGoldChange` | `gold`, `delta` |
 | `player.skillChange` | `onSkillChange` of the player | `action` (`learn`, `forget`), `skill`, `skillTags` |
+| `player.skillUse` | `onSkillUse` of the player: a skill used with success, on the map or in a battle | `skill`, `skillTags`, `targets` (how many) |
 | `player.connect` | `onConnected` of the player | |
 | `player.disconnect` | `onDisconnected` of the player | |
 | `battle.start` | `onStart` of the `battle` scope (a turn-based battle) | `troop`, `enemies` (tags) |

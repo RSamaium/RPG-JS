@@ -27,6 +27,16 @@ export interface SkillChangePayload extends SkillChangeOptions {
   skillId: string;
 }
 
+/** What `onSkillUse` receives: a skill the player used with success. */
+export interface SkillUsePayload {
+  /** Id of the skill in the database. */
+  skillId: string;
+  /** The used skill data, as `useSkill` returns it. */
+  skill: SkillData;
+  /** The targets given to `useSkill`, as a list (empty when the skill was used without a target). */
+  targets: RpgPlayer[];
+}
+
 /**
  * Runs `player.useSkill` in place of the native rule: a battle system (such as
  * Action Battle) uses the skill with its own rules (projectiles, damage
@@ -627,7 +637,10 @@ export function WithSkillManager<TBase extends PlayerCtor>(Base: TBase): TBase {
         try {
           for (const handler of [...skillUseHandlers]) {
             const used = handler(this as unknown as RpgPlayer, skillId, otherPlayer);
-            if (used !== undefined) return used;
+            if (used !== undefined) {
+              this._emitSkillUse(skillId, used, otherPlayer);
+              return used;
+            }
           }
         } finally {
           usingThroughHandler.delete(this);
@@ -682,8 +695,19 @@ export function WithSkillManager<TBase extends PlayerCtor>(Base: TBase): TBase {
         (skillEntry as any)?._skillData ||
         skill;
       void (this as any).runHook("onUse", [this, otherPlayer], hookTarget);
-      
+      // A battle system that falls back to the native rule tells the use itself, once
+      if (!usingThroughHandler.has(this)) {
+        this._emitSkillUse(skillId, skill, otherPlayer);
+      }
+
       return skill;
+    }
+
+    /** Tells the hook `onSkillUse` of the player: a skill used with success, by the native rule or by a battle system. */
+    _emitSkillUse(skillId: unknown, skill: SkillData, target: RpgPlayer | RpgPlayer[] | undefined): void {
+      const targets = target === undefined ? [] : isArray(target) ? [...(target as RpgPlayer[])] : [target as RpgPlayer];
+      const payload: SkillUsePayload = { skillId: String(skillId ?? ""), skill, targets };
+      void (this as any).runHook("onSkillUse", [payload]);
     }
   } as unknown as TBase;
 }

@@ -188,7 +188,7 @@ const tags = (value: unknown): string[] => (Array.isArray(value) ? value.map(Str
 
 /**
  * The signals of the game: the hooks `onJoinRoom`, `onLeaveRoom`, `onJoinMap`, `onLeaveMap`, `onInShape`, `onOutShape`, `onLevelUp`, `onDead`,
- * `onItemAdd`, `onItemRemove`, `onItemUse`, `onItemEquip`, `onGoldChange`, `onSkillChange`, `onConnected`, `onDisconnected`, `onHotbarChange`, `onMove` and `onProjectileHit` of the player,
+ * `onItemAdd`, `onItemRemove`, `onItemUse`, `onItemEquip`, `onGoldChange`, `onSkillChange`, `onSkillUse`, `onConnected`, `onDisconnected`, `onHotbarChange`, `onMove` and `onProjectileHit` of the player,
  * `onDetectInShape` and `onDetectOutShape` of the events (the zones scripts attach to them), `onStart`, `onCommand` and `onEnd` of a turn-based battle (scope `battle`), `onProjectileHit` of the events, `onDestroy` of the projectiles, `onAction` and `onPlayerTouch` of the events,
  * and `onTick` of the maps. The ones of the player fire in every kind of room, a map or not.
  */
@@ -269,6 +269,13 @@ export const DEFAULT_SIGNAL_BINDINGS: SignalBinding[] = [
     signal: "player.skillChange", scope: "player", hook: "onSkillChange",
     emit: (player, change) => ({
       payload: { action: String(change.action), skill: String(change.skillId), skillTags: recordTagsOf(player, String(change.skillId)) },
+      context: { player },
+    }),
+  }),
+  signalBinding<[RpgPlayer, { skillId: string; targets?: unknown[] }]>({
+    signal: "player.skillUse", scope: "player", hook: "onSkillUse",
+    emit: (player, use) => ({
+      payload: { skill: String(use.skillId), skillTags: recordTagsOf(player, String(use.skillId)), targets: Array.isArray(use.targets) ? use.targets.length : 0 },
       context: { player },
     }),
   }),

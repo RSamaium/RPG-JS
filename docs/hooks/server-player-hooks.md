@@ -317,6 +317,27 @@ const player: RpgPlayerHooks = {
 }
 ```
 
+### onSkillUse
+
+**Description:** Called after a player uses a skill with success: `player.useSkill`, a hotbar slot, a heal or a buff on the map, or a skill of a battle. It runs whatever resolves the skill, the native rule or a battle system registered with `registerSkillUseHandler` (such as Action Battle), once per use and after the `onUse` hook of the skill. A use that is refused (not learned, not enough SP, silence, a missed hit rate) calls nothing.
+
+**Parameters:**
+- `player: RpgPlayer` - The player who used the skill
+- `payload.skillId: string` - Skill identifier
+- `payload.skill` - The used skill data, as `useSkill` returns it
+- `payload.targets: RpgPlayer[]` - The targets given to `useSkill` (empty for a skill used without a target)
+
+**Example:**
+```ts
+const player: RpgPlayerHooks = {
+    onSkillUse(player, { skillId, targets }) {
+        console.log(`${player.name()} used ${skillId} on ${targets.length} target(s)`)
+    }
+}
+```
+
+Scripts of `@rpgjs/script` hear the same use with the `player.skillUse` signal.
+
 ### onDead
 
 **Description:** Called when a player's HP drops to 0

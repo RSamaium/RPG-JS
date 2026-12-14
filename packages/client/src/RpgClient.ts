@@ -11,6 +11,7 @@ import type {
 import type { ProjectileLook } from './components/projectile-visual'
 import type { ClientVisualMap } from './Game/ClientVisuals'
 import type { ConnectionClosedInfo } from './services/AbstractSocket'
+import type { ControlsChange } from './services/movementPreferences'
 import type {
     RpgInteractionBehavior,
     RpgInteractionMatcher,
@@ -109,6 +110,16 @@ export interface RpgClientEngineHooks {
      * @memberof RpgEngineHooks
      */
     onConnectError?: (engine: RpgClientEngine, err: any, socket: any) => any
+
+    /**
+     * Called when the player changes a control in the options menu: once per control changed (a key assigned, or each
+     * control that "reset" brings back to its default key). Not called for the controls restored from the browser when
+     * the game starts. The new keys apply on this client only; the server is not told.
+     *
+     * @prop { (engine: RpgClientEngine, change: { action: string, keys: string[], previous: string[] }) => any } [onControlsChange]
+     * @memberof RpgEngineHooks
+     */
+    onControlsChange?: (engine: RpgClientEngine, change: ControlsChange) => any
 
     /**
      * Called when window is resized
