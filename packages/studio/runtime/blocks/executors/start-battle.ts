@@ -32,6 +32,24 @@ const outcomeOf = (value: unknown): keyof typeof BATTLE_OUTCOME_VALUES | undefin
 };
 
 /**
+ * The scenery a battle block sets for its battle, given to the hook of the battle system after the troop: a background (a
+ * `battle-background` media id) and a music (a music id). A battle system that shows a scenery applies them before the
+ * ones of the map, the troop and the project. The tactical battle has no background.
+ */
+export interface BattleScenery {
+  background?: string;
+  bgm?: string;
+}
+
+/** The scenery a block sets, or `undefined` when it sets none (an empty value counts as none). */
+export const sceneryOf = (params: { background?: unknown; bgm?: unknown }): BattleScenery | undefined => {
+  const scenery: BattleScenery = {};
+  if (typeof params.background === 'string' && params.background.trim()) scenery.background = params.background;
+  if (typeof params.bgm === 'string' && params.bgm.trim()) scenery.bgm = params.bgm;
+  return Object.keys(scenery).length > 0 ? scenery : undefined;
+};
+
+/**
  * Asks the battle systems of the game to play a troop through one of their hooks (`studioBattle: { <name> }` of a game
  * module). The call ends with the battle, so the blocks after it run once it is over.
  *
@@ -43,13 +61,15 @@ const outcomeOf = (value: unknown): keyof typeof BATTLE_OUTCOME_VALUES | undefin
 export async function runBattleHook(
   context: { player: unknown },
   name: StudioBattleHook,
-  troopId: string | undefined
+  troopId: string | undefined,
+  scenery?: BattleScenery
 ): Promise<keyof typeof BATTLE_OUTCOME_VALUES | undefined> {
   const player = context.player as any;
   if (!troopId || !player?.hooks?.callHooks) return undefined;
   return new Promise((resolve, reject) => {
     let outcome: keyof typeof BATTLE_OUTCOME_VALUES | undefined;
-    player.hooks.callHooks(`server-studioBattle-${name}`, player, troopId).subscribe({
+    // the scenery of the block, after the troop, only when the block sets one
+    player.hooks.callHooks(`server-studioBattle-${name}`, player, troopId, ...(scenery ? [scenery] : [])).subscribe({
       next: (results: unknown) => {
         for (const result of Array.isArray(results) ? results : [results]) {
           outcome ??= outcomeOf(result);
@@ -97,7 +117,7 @@ export async function playBattleBlock(context: GameExecutionContext, name: Studi
   if (handled && key) defeatHandledBy.set(key, (defeatHandledBy.get(key) ?? 0) + 1);
   let outcome: Awaited<ReturnType<typeof runBattleHook>>;
   try {
-    outcome = await runBattleHook(context, name, params.troopId);
+    outcome = await runBattleHook(context, name, params.troopId, sceneryOf(params));
   } finally {
     if (handled && key) {
       const count = (defeatHandledBy.get(key) ?? 1) - 1;
@@ -127,8 +147,34 @@ export async function playBattleBlock(context: GameExecutionContext, name: Studi
   throw new EventEnded('game over after a defeat');
 }
 
+/** The music of a battle block: played over the music of the map for the length of the battle. */
+const bgmField = {
+  type: 'string',
+  title: 'Battle Music',
+  description: 'Optional. The music of this battle, before the one of the map, the troop and the project',
+  format: {
+    name: 'media',
+    type: 'bgm',
+    buttonLabel: 'Select Battle Music',
+    useUpload: { accept: 'audio/*' }
+  }
+} as const;
+
+/** The background of a battle block: the scenery of a battle with a background (not the tactical one). */
+const backgroundField = {
+  type: 'string',
+  title: 'Battle Background',
+  description: 'Optional. The background of this battle, before the one of the map, the troop and the project',
+  format: {
+    name: 'media',
+    type: 'battle-background',
+    buttonLabel: 'Select Battle Background',
+    useUpload: { accept: 'image/*' }
+  }
+} as const;
+
 /** Schema of a battle block: the troop to fight, and the variable that receives how the battle ended. */
-export const battleBlockSchema = {
+const battleBlockBaseSchema = {
   type: 'object',
   properties: {
     troopId: {
@@ -150,6 +196,18 @@ export const battleBlockSchema = {
     }
   },
   required: ['troopId']
+} as const;
+
+/** Schema of `start_battle` and `start_turn_battle`: the troop, the outcome variable, and an optional background and music. */
+export const battleBlockSchema = {
+  ...battleBlockBaseSchema,
+  properties: { ...battleBlockBaseSchema.properties, background: backgroundField, bgm: bgmField }
+} as const;
+
+/** Schema of `start_tactical_battle`: fought on the map, it shows no background, only an optional music. */
+export const battleMusicBlockSchema = {
+  ...battleBlockBaseSchema,
+  properties: { ...battleBlockBaseSchema.properties, bgm: bgmField }
 } as const;
 
 export const schemaStartBattle = {

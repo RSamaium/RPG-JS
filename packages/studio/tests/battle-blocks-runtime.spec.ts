@@ -326,3 +326,41 @@ describe('branches of the battle blocks', () => {
     expect(callGameover).not.toHaveBeenCalled();
   });
 });
+
+// Issues #536 and #537: a battle block may set the background and the music of its battle.
+describe('scenery of the battle blocks', () => {
+  test('start_battle and start_turn_battle have a background and a music, start_tactical_battle only a music', () => {
+    for (const schema of [schemaStartBattle, schemaStartTurnBattle]) {
+      expect(schema.schema.properties).toHaveProperty('background');
+      expect(schema.schema.properties).toHaveProperty('bgm');
+      expect(schema.schema.properties.background.format.type).toBe('battle-background');
+      expect(schema.schema.properties.bgm.format.type).toBe('bgm');
+    }
+    expect(schemaStartTacticalBattle.schema.properties).toHaveProperty('bgm');
+    expect(schemaStartTacticalBattle.schema.properties).not.toHaveProperty('background');
+    for (const schema of [schemaStartBattle, schemaStartTurnBattle, schemaStartTacticalBattle]) expect(schema.schema.required).toEqual(['troopId']);
+  });
+
+  test('the hook receives the scenery after the troop when the block sets it', async () => {
+    for (const [executor, hook] of [[start_battle, 'start'], [start_turn_battle, 'startTurnBased']] as const) {
+      const { player, callHooks } = playerAnswering();
+      await executor({ player } as any, { troopId: 'boss', background: 'desert', bgm: 'boss-theme' } as any);
+      expect(callHooks).toHaveBeenCalledWith(`server-studioBattle-${hook}`, player, 'boss', { background: 'desert', bgm: 'boss-theme' });
+    }
+    const { player, callHooks } = playerAnswering();
+    await start_tactical_battle({ player } as any, { troopId: 'arena', bgm: 'boss-theme' } as any);
+    expect(callHooks).toHaveBeenCalledWith('server-studioBattle-startTactical', player, 'arena', { bgm: 'boss-theme' });
+  });
+
+  test('the hook receives nothing more when the block sets no scenery (an empty value counts as none)', async () => {
+    for (const params of [{}, { background: '', bgm: '  ' }]) {
+      const { player, callHooks } = playerAnswering();
+      await start_battle({ player } as any, { troopId: 'slimes', ...params } as any);
+      expect(callHooks).toHaveBeenCalledWith('server-studioBattle-start', player, 'slimes');
+      expect(callHooks.mock.calls[0]).toHaveLength(3);
+    }
+    const { player, callHooks } = playerAnswering();
+    await start_battle({ player } as any, { troopId: 'slimes', bgm: 'theme', background: '' } as any);
+    expect(callHooks).toHaveBeenCalledWith('server-studioBattle-start', player, 'slimes', { bgm: 'theme' });
+  });
+});

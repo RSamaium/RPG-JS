@@ -161,6 +161,8 @@ const stage: TacticalStage = {
  */
 export function provideTacticalClient(options: TacticalClientOptions = {}) {
   const hooks = new BattleClientHooks<TacticalClientHooks>("tactical", options.hooks);
+  // the music of the battle (`meta.bgm`), left when the HUD closes
+  let leaveMusic: (() => void) | undefined;
 
   return createModule("Tactical", [
     {
@@ -186,7 +188,14 @@ export function provideTacticalClient(options: TacticalClientOptions = {}) {
               pace: (value) => inject(RpgGui).guiInteraction(TACTICAL_GUI, "pace", { pace: value }),
               hold: (unitId, cell) => inject(RpgGui).guiInteraction(TACTICAL_GUI, "hold", { unitId, cell }),
               close: () => inject(RpgGui).guiInteraction(TACTICAL_GUI, "close", {}),
-              started: (state) => void hooks.call("onStart", state),
+              started: (state) => {
+                const bgm = state.meta?.bgm;
+                if (bgm && !leaveMusic) {
+                  void engine.music.enter(bgm, { fadeInMs: 500, fadeOutMs: 400 });
+                  leaveMusic = () => void engine.music.leave({ exitDelayMs: 0, fadeOutMs: 600 });
+                }
+                void hooks.call("onStart", state);
+              },
               ended: (state) => void hooks.call("onEnd", state),
               enter: () => {
                 // The battlefield: a CanvasEngine component in the map world.
@@ -200,6 +209,8 @@ export function provideTacticalClient(options: TacticalClientOptions = {}) {
                 // Only the battle is drawn on the map: its events and players are hidden for this client (they stay on the map).
                 const showMapObjects = engine.hideMapObjects({ events: true, players: true });
                 return () => {
+                  leaveMusic?.();
+                  leaveMusic = undefined;
                   showMapObjects();
                   restore();
                   battlefield.clear();

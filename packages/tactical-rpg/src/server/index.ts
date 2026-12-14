@@ -228,6 +228,11 @@ export interface TacticalServerOptions {
 export interface StartTacticalBattleOptions {
   /** World position of the grid's top-left corner (map pixels), if the encounter gives none. */
   origin?: Cell;
+  /**
+   * Music of the battle (a sound id of the game), played over the music of the map for the length of the battle on every client of
+   * it, then the music of the map comes back. Without it, the map music goes on.
+   */
+  bgm?: string;
 }
 
 /**
@@ -605,6 +610,8 @@ async function run(
     players: players.map((p, index) => ({ id: p.id, name: nameOf(p, index) })),
     versus: versus.map((p, index) => ({ id: p.id, name: nameOf(p, players.length + index) })),
   });
+  // the music of the battle: every client plays it from the first state (meta.bgm)
+  if (start.bgm) state = { ...state, meta: { ...state.meta, bgm: start.bgm } };
   // A player who would command nothing (no hero placement for them, no unit dealt to them) is not taken into the battle.
   const idle = [...players, ...versus].find((p) => !state.units.some((u) => u.owner === p.id));
   if (idle) throw new Error(`[Tactical] Player ${idle.id} has no unit in this encounter: give it a hero placement (seat) for each player`);

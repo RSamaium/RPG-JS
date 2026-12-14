@@ -10,7 +10,7 @@ const pick = (type: string) => Object.fromEntries(Object.entries(db).filter(([, 
 
 /** A fake player whose GUI records packets and exposes its interactions. */
 let players = 0;
-function session(hooks?: TacticalServerHooks) {
+function session(hooks?: TacticalServerHooks, start?: { bgm?: string }) {
   vi.useFakeTimers();
   const module = provideTacticalServer({
     units: pick("tactical-unit"),
@@ -31,7 +31,7 @@ function session(hooks?: TacticalServerHooks) {
     close: vi.fn((result: unknown) => resolveOpen(result)),
   };
   const player = { id: `p${++players}`, x: 960, y: 704, graphics: ["hero"], setGraphic: vi.fn(), gui: () => gui };
-  const done = startTacticalBattle(player as never, "sanctuary");
+  const done = startTacticalBattle(player as never, "sanctuary", start);
   const state = () => packets.at(-1)!.state;
   const flush = () => vi.advanceTimersByTimeAsync(0);
   const command = async (value: unknown, revision = state().revision) => {
@@ -51,6 +51,15 @@ describe("startTacticalBattle (GUI transport)", () => {
     expect(s.state().meta.name).toBe("The Sanctuary of Ashes");
     expect(s.player.setGraphic).toHaveBeenCalledWith("tactical-hidden");
     expect(isInTacticalBattle(s.player as never)).toBe(true);
+  });
+  // Issue #537: the music of the battle reaches every client in the first state
+  it("gives the music of the battle (bgm) to the clients in meta, and none without it", async () => {
+    const withMusic = session(undefined, { bgm: "boss-theme" });
+    await withMusic.flush();
+    expect(withMusic.state().meta.bgm).toBe("boss-theme");
+    const without = session();
+    await without.flush();
+    expect(without.state().meta.bgm).toBeUndefined();
   });
   it("rejects stale and malformed commands without mutation", async () => {
     const s = session();

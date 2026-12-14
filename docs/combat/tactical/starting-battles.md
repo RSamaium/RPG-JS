@@ -30,6 +30,7 @@ const result = await startTacticalBattle(player, "sanctuary", { origin: { x: 320
 | Option | Meaning |
 |---|---|
 | `origin` | World position of the grid's top-left corner (map pixels), when the encounter's `board` gives none. Without both, the grid is centred on the leader's tile, its cells on the tiles of the map. |
+| `bgm` | Music of the battle (a sound id of the game). Every client of the battle plays it over the music of the map from the first state (`state.meta.bgm`) until its HUD closes; then the music of the map comes back. Without it, the music of the map goes on. |
 
 The group form (`TacticalBattleGroupOptions`) adds `players`, `encounter`, `versus` and `spectators`.
 
@@ -116,7 +117,9 @@ import { startTacticalBattle } from "@rpgjs/tactical-rpg/server";
 
 export default defineModule<RpgServer>({
   studioBattle: {
-    startTactical: (player: RpgPlayer, encounter: string) => startTacticalBattle(player, encounter),
+    // the Studio block may set the music of the battle: { bgm }
+    startTactical: (player: RpgPlayer, encounter: string, scenery?: { bgm?: string }) =>
+      startTacticalBattle(player, encounter, { bgm: scenery?.bgm }),
   },
 } as RpgServer);
 ```

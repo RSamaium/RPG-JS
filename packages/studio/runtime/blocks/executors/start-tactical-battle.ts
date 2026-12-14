@@ -1,6 +1,6 @@
 import { excludeTriggers } from '../context-helpers';
 import type { BlockExecutor } from '../types';
-import { BATTLE_BRANCHES, battleBlockSchema, playBattleBlock } from './start-battle';
+import { BATTLE_BRANCHES, battleMusicBlockSchema, playBattleBlock } from './start-battle';
 
 export const schemaStartTacticalBattle = {
   type: 'start_tactical_battle',
@@ -12,7 +12,7 @@ export const schemaStartTacticalBattle = {
   outputs: [...BATTLE_BRANCHES],
   canHaveChildren: true,
   contextCondition: excludeTriggers('onInit'),
-  schema: battleBlockSchema
+  schema: battleMusicBlockSchema
 } as const;
 
 export const start_tactical_battle: BlockExecutor<'start_tactical_battle'> = (context, params) => playBattleBlock(context, 'startTactical', params);
