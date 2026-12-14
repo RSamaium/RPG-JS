@@ -174,6 +174,15 @@ on("player.inShape", { where: { "shape.name": "trap" } }, () => {
 
 `studioBattle` is not declared on the `RpgServer` type, hence the `as RpgServer`.
 
+### From an event of RPGJS Studio
+
+The blocks **Start Battle**, **Start Turn-Based Battle** and **Start Tactical Battle** call the same `studioBattle` hooks (`start`, `startTurnBased`, `startTactical`). The event goes on when the battle is over:
+
+- **Outcome Variable** (optional) receives how it ended: 1 victory, 2 defeat, 3 escape.
+- The block holds three branches, like the answers of Show Choices: what runs on a **victory**, a **defeat** and an **escape**. A tactical battle the player left before its end runs the escape branch.
+- A defeat with nothing in its branch, in a block without an outcome variable, ends the game (`player.callGameover()`), unless the player is already at 0 HP (`onDead` of the game ended it). A victory or an escape with nothing in its branch goes on with the event.
+- Nothing runs when no battle system told the outcome.
+
 ## The result
 
 `startTurnBattle` resolves when the battle is over, after the result screen (in a group battle, once every player has left it). The `BattleResult`:

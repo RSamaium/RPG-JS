@@ -4,7 +4,7 @@ import { createModule, defineModule } from '@rpgjs/common';
 import type { RpgPlayer, RpgServer } from '@rpgjs/server';
 import { defaultBlocks } from '../runtime/blocks/blocks';
 import { defaultExecutors } from '../runtime/blocks/executors';
-import { BATTLE_OUTCOME_VALUES, runBattleHook, schemaStartBattle, start_battle } from '../runtime/blocks/executors/start-battle';
+import { BATTLE_BRANCHES, BATTLE_OUTCOME_VALUES, runBattleHook, schemaStartBattle, start_battle } from '../runtime/blocks/executors/start-battle';
 import { schemaStartTurnBattle, start_turn_battle } from '../runtime/blocks/executors/start-turn-battle';
 import { schemaStartTacticalBattle, start_tactical_battle } from '../runtime/blocks/executors/start-tactical-battle';
 
@@ -139,5 +139,81 @@ describe('battle blocks with the hooks of a real game', () => {
 
     expect(played).toEqual(['boss']);
     expect(player.getVariable('boss_result')).toBe(1);
+  });
+});
+
+// Issue #535: a battle block holds what runs on a victory, a defeat and an escape, as Show Choices holds its answers.
+describe('branches of the battle blocks', () => {
+  const branches = () => [
+    [{ id: 'won', type: 'mark', data: { branch: 'victory' } }],
+    [{ id: 'lost', type: 'mark', data: { branch: 'defeat' } }],
+    [{ id: 'fled', type: 'mark', data: { branch: 'escape' } }],
+  ];
+  /** A context whose `mark` block records the branch it runs in. */
+  const contextFor = (player: Record<string, unknown>) => {
+    const ran: string[] = [];
+    return { ran, context: { player, executors: { mark: (_context: unknown, params: { branch: string }) => { ran.push(params.branch); } } } as any };
+  };
+
+  test('declare the branches of the outcome', () => {
+    expect(BATTLE_BRANCHES).toEqual(['victory', 'defeat', 'escape']);
+    for (const schema of [schemaStartBattle, schemaStartTurnBattle, schemaStartTacticalBattle]) {
+      expect(schema.canHaveChildren).toBe(true);
+      expect(schema.outputs).toEqual(['victory', 'defeat', 'escape']);
+    }
+  });
+
+  test('each battle block runs the branch of its outcome only, after writing the variable', async () => {
+    for (const executor of [start_battle, start_turn_battle, start_tactical_battle]) {
+      for (const outcome of ['victory', 'defeat', 'escape'] as const) {
+        const { player, variables } = playerAnswering({ outcome });
+        const { ran, context } = contextFor(player);
+        await executor(context, { troopId: 'slimes', outcomeVariableId: 'v1', choiceChildren: branches() } as any);
+        expect(ran).toEqual([outcome]);
+        expect(variables.get('v1')).toBe(BATTLE_OUTCOME_VALUES[outcome]);
+      }
+    }
+  });
+
+  test('runs the escape branch when the player left a tactical battle (abandon)', async () => {
+    const { player } = playerAnswering({ outcome: 'abandon' });
+    const { ran, context } = contextFor(player);
+    await start_tactical_battle(context, { troopId: 'arena', choiceChildren: branches() } as any);
+    expect(ran).toEqual(['escape']);
+  });
+
+  test('ends the game on a defeat with an empty branch and no outcome variable', async () => {
+    const callGameover = vi.fn(async () => null);
+    const { player } = playerAnswering({ outcome: 'defeat' });
+    const { context } = contextFor({ ...player, callGameover });
+    await start_battle(context, { troopId: 'slimes', choiceChildren: [[], [], []] } as any);
+    expect(callGameover).toHaveBeenCalledTimes(1);
+  });
+
+  test('no game over with a defeat branch, an outcome variable, another outcome, or a player already dead', async () => {
+    const callGameover = vi.fn(async () => null);
+    const cases: Array<[unknown, Record<string, unknown>, Record<string, unknown>]> = [
+      [{ outcome: 'defeat' }, { choiceChildren: branches() }, {}],
+      [{ outcome: 'defeat' }, { outcomeVariableId: 'v1' }, {}],
+      [{ outcome: 'victory' }, {}, {}],
+      [{ outcome: 'escape' }, {}, {}],
+      // at 0 HP `onDead` of the game already showed the game over
+      [{ outcome: 'defeat' }, {}, { hp: 0 }],
+    ];
+    for (const [result, params, extra] of cases) {
+      const { player } = playerAnswering(result);
+      const { context } = contextFor({ ...player, ...extra, callGameover });
+      await start_battle(context, { troopId: 'slimes', ...params } as any);
+    }
+    expect(callGameover).not.toHaveBeenCalled();
+  });
+
+  test('runs nothing when no battle system told the outcome', async () => {
+    const callGameover = vi.fn(async () => null);
+    const { player } = playerAnswering();
+    const { ran, context } = contextFor({ ...player, callGameover });
+    await start_battle(context, { troopId: 'slimes', choiceChildren: branches() } as any);
+    expect(ran).toEqual([]);
+    expect(callGameover).not.toHaveBeenCalled();
   });
 });

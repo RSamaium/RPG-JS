@@ -1,5 +1,6 @@
 import { excludeTriggers } from '../context-helpers';
 import type { BattleOutcome, BlockExecutor, GameExecutionContext, StartBattleParams } from '../types';
+import { executeBlocksRecursively, getExecutorsFromContext } from './execution';
 import { variableSchema } from '@common/schemas/database';
 
 /** The hooks a battle system of the game implements (`studioBattle: { start, startTurnBased, startTactical }`). */
@@ -17,6 +18,12 @@ export const BATTLE_OUTCOME_VALUES: Readonly<Record<BattleOutcome | 'abandon', n
 };
 
 const OUTCOMES = new Set(Object.keys(BATTLE_OUTCOME_VALUES));
+
+/**
+ * The branches of a battle block, in the order of `data.choiceChildren` (the format of the answers of Show Choices): what
+ * runs on a victory, a defeat and an escape. `abandon` runs the escape branch.
+ */
+export const BATTLE_BRANCHES = ['victory', 'defeat', 'escape'] as const;
 
 /** The outcome a battle system answered, from what its hook returned: `{ outcome }` (a battle result) or the outcome itself. */
 const outcomeOf = (value: unknown): keyof typeof BATTLE_OUTCOME_VALUES | undefined => {
@@ -54,14 +61,35 @@ export async function runBattleHook(
   });
 }
 
-/** Plays the battle of a block, then writes its outcome to `outcomeVariableId` when the block names one. */
+/**
+ * Plays the battle of a block, writes its outcome to `outcomeVariableId` when the block names one, then runs the branch of
+ * the outcome (`choiceChildren`, in the order of `BATTLE_BRANCHES`).
+ *
+ * - A defeat whose branch is empty, in a block with no outcome variable, ends the game (`player.callGameover()`): nothing
+ *   of the event says what follows a defeat. A player at 0 HP is left alone: `onDead` of the game already ended it.
+ * - A victory or an escape with an empty branch goes on with the event.
+ * - Nothing runs when no battle system told the outcome.
+ */
 export async function playBattleBlock(context: GameExecutionContext, name: StudioBattleHook, params: StartBattleParams): Promise<void> {
   const outcome = await runBattleHook(context, name, params.troopId);
-  if (!params.outcomeVariableId || !outcome) return;
-  const value = BATTLE_OUTCOME_VALUES[outcome];
-  // Written as the Set Variable block does: through the context, else on the player
-  if (typeof context.setVariable === 'function') context.setVariable(params.outcomeVariableId, value);
-  else (context.player as any)?.setVariable?.(params.outcomeVariableId, value);
+  if (!outcome) return;
+  if (params.outcomeVariableId) {
+    const value = BATTLE_OUTCOME_VALUES[outcome];
+    // Written as the Set Variable block does: through the context, else on the player
+    if (typeof context.setVariable === 'function') context.setVariable(params.outcomeVariableId, value);
+    else (context.player as any)?.setVariable?.(params.outcomeVariableId, value);
+  }
+  const branch = params.choiceChildren?.[BATTLE_BRANCHES.indexOf(outcome === 'abandon' ? 'escape' : outcome)];
+  if (Array.isArray(branch) && branch.length > 0) {
+    await executeBlocksRecursively(branch, context, getExecutorsFromContext(context));
+    return;
+  }
+  const player = context.player as any;
+  // a player at 0 HP is dead: `onDead` of the game already ended it (the Studio shows the game over there)
+  const dead = typeof player?.hp === 'number' && player.hp <= 0;
+  if (outcome === 'defeat' && !params.outcomeVariableId && !dead) {
+    await player?.callGameover?.({});
+  }
 }
 
 /** Schema of a battle block: the troop to fight, and the variable that receives how the battle ended. */
@@ -77,7 +105,7 @@ export const battleBlockSchema = {
     outcomeVariableId: {
       type: 'string',
       title: 'Outcome Variable',
-      description: 'Optional. Receives how the battle ended: 1 victory, 2 defeat, 3 escape. A conditional branch on it chooses what follows',
+      description: 'Optional. Receives how the battle ended: 1 victory, 2 defeat, 3 escape. Without it, a defeat with nothing in its branch ends the game',
       $ref: '#/functions/variable',
       format: {
         add: {
@@ -96,6 +124,9 @@ export const schemaStartBattle = {
   category: 'scene',
   icon: '⚔️',
   requiredCapabilities: ['player'],
+  // the branches of the outcome: what runs on a victory, a defeat, an escape (`choiceChildren`)
+  outputs: [...BATTLE_BRANCHES],
+  canHaveChildren: true,
   contextCondition: excludeTriggers('onInit'),
   schema: battleBlockSchema
 } as const;
