@@ -218,6 +218,8 @@ function isModuleProvider(provider: unknown): boolean {
  * of the hooks. Module providers only hold a value, so moving them first
  * changes nothing else. The order inside each group is kept.
  *
+ * @title Order module providers
+ * @method orderModuleProviders
  * @param providers - Flat list of providers, in the order the game gave them.
  * @returns A new list with the module providers first.
  * @example
@@ -228,6 +230,7 @@ function isModuleProvider(provider: unknown): boolean {
  * ])
  * // ordered[0] is the ScriptsModuleServer provider
  * ```
+ * @memberof Modules
  */
 export function orderModuleProviders<T>(providers: T[]): T[] {
   return [

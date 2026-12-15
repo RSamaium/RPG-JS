@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test } from "vitest";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
-import { defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
+import { createModule, defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
 import {
   clearInject as clearServerInject,
   createServer,
@@ -89,12 +89,14 @@ async function startClient(
   host: string,
   clientModule: RpgClient = {},
   providers: unknown[] = [provideTestingLoadMap()],
+  providersAfterModules: unknown[] = [],
 ): Promise<RpgClientEngine> {
   await startGame({
     providers: [
       provideClientGlobalConfig({ bootstrapCanvasOptions: { enableLayout: false } }),
       ...providers,
       provideClientModules([clientModule]),
+      ...providersAfterModules,
       ...provideMmorpg({
         host,
         connectionIdScope: "ephemeral",
@@ -212,6 +214,30 @@ describe("MMORPG end-to-end", () => {
     await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
     await waitFor(() => logs.includes("welcome:connected"), "the player.connect script");
     expect(logs).toEqual(["welcome:connected"]);
+  });
+
+  test("runs the hooks of a client module given after provideClientModules", async () => {
+    const clientCalls: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer);
+
+    await startClient(server.host, {}, [provideTestingLoadMap()], createModule("LateClient", [{
+      client: {
+        engine: {
+          onConnected() {
+            clientCalls.push("late:onConnected");
+          },
+        },
+      },
+    }]));
+
+    await waitFor(() => clientCalls.includes("late:onConnected"), "the hook of the late client module");
   });
 
   test("runs client engine and scene hooks in MMORPG mode", async () => {
