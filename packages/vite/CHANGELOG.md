@@ -1,5 +1,17 @@
 # @rpgjs/vite
 
+## 5.0.8
+
+### Patch Changes
+
+- cda16cd: Remove dependencies that games installed without using them. `@rpgjs/vite` no longer depends on `@hono/vite-dev-server`, which nothing imported: a game no longer installs `@hono/node-server`, `minimatch`, `hono`, `wrangler`, `miniflare` and `workerd`, and `npm audit` stops reporting them. `@rpgjs/testing` moves to the development dependencies of `@rpgjs/server`, as only its tests use it.
+  A game that uses `@rpgjs/testing` without declaring it must now install it: `npm install --save-dev @rpgjs/testing`.
+- Updated dependencies [05c32c2]
+- Updated dependencies [bdca211]
+- Updated dependencies [1f537d7]
+- Updated dependencies [cda16cd]
+  - @rpgjs/server@5.5.0
+
 ## 5.0.7
 
 ### Patch Changes

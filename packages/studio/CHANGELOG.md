@@ -1,5 +1,20 @@
 # @rpgjs/studio
 
+## 5.6.0
+
+### Minor Changes
+
+- 5ce8027: The battle blocks (`start_battle`, `start_turn_battle`, `start_tactical_battle`) hold three branches in `choiceChildren`, in the order of `BATTLE_BRANCHES` (victory, defeat, escape): after the battle the block writes its outcome variable, then runs the branch of the outcome (an abandoned tactical battle runs the escape branch). A block with a defeat branch or an outcome variable keeps a defeated hero in the game: the `onDead` game over of the Studio is skipped while it plays (`isDefeatHandledByBattleBlock(player)`). Without either, a defeat runs `onDead` of the game (the Studio game over, with Title and Load) once, and ends the event: the blocks after the battle do not run.
+
+  A block can end its event by throwing `EventEnded` (exported by `@rpgjs/studio/runtime`): the runners of the event catch it and the event ends normally.
+
+  The block runner leaves the children of a battle block to the block: only the branch of the outcome runs, never the `children` it may hold besides.
+
+- a930919: The battle blocks set the scenery of their battle: `start_battle` and `start_turn_battle` get the optional `background` (a `battle-background` media id) and `bgm`, and `start_tactical_battle` the optional `bgm`. The block gives them to the hook of the battle system after the troop, `{ background?, bgm? }`, only when it sets one. `startTacticalBattle(player, encounter, { bgm })` plays a music over the map music for the length of the battle (`state.meta.bgm`), as the turn-based battle does.
+- 1fcafb2: Link the blocks of events of the plugins of a Studio project to the scripts. `ScriptService.setSignals(signals)` sets the signals added while the game runs (the ones of the game and of the constructor stay). `StudioPlugin` gets `blocks`; with `scripts` given to `provideStudioGame`, the signal `<pluginId>.<name>` of each block is added before the scripts of the plugins are installed, and a workflow that runs the block (type `<pluginId>_<name>`) emits it for its player with the fields of the form. A disabled plugin's blocks no longer run. New exports: `studioPluginBlockType`, `studioPluginBlockSignal`, `studioPluginBlockSignals`, `studioPluginBlockExecutors`. `setSignals` returns the names it accepted: a block whose signal is a signal of the game emits nothing, and a block of a plugin never replaces a block type of Studio. Two blocks with the same type: the first one keeps it, with a warning.
+- 41763e5: Add `refreshStudioDatabase(map)` to `@rpgjs/studio/server`: it reads the database of the project again, past the cache of the data provider, and registers its records in a map room, so a record the Studio saved after a player joined the map is found without reloading the map.
+- cb204fa: Add `observeBlockExecution` (from `@rpgjs/studio/server`, the client entry and the runtime): it tells each block a workflow runs (`start`, `end`), a block whose executor throws (`error`, once, by the block that threw it) and a block with no executor (`missing`). An observer that throws does not stop the game.
+
 ## 5.5.2
 
 ### Patch Changes

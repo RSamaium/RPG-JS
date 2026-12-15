@@ -1,5 +1,19 @@
 # @rpgjs/playground-action-loot
 
+## 1.0.5
+
+### Patch Changes
+
+- Updated dependencies [05c32c2]
+- Updated dependencies [bdca211]
+- Updated dependencies [1f537d7]
+- Updated dependencies [cda16cd]
+  - @rpgjs/server@5.5.0
+  - @rpgjs/client@5.6.0
+  - @rpgjs/action-battle@5.3.3
+  - @rpgjs/common@5.4.0
+  - @rpgjs/vite@5.0.8
+
 ## 1.0.4
 
 ### Patch Changes

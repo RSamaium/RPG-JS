@@ -1,5 +1,25 @@
 # @rpgjs/server
 
+## 5.5.0
+
+### Minor Changes
+
+- 05c32c2: Add two hooks for player actions that could not be heard. `onSkillUse(player, { skillId, skill, targets })` of the player is called once per skill used with success, by the native rule or by a battle system (`registerSkillUseHandler`, or `notifySkillUse` for a use outside `player.useSkill`, such as the skill key, hotbar and action bar of Action Battle), and scripts hear it with the `player.skillUse` signal. `targets` lists the targets the battle system aimed at, also when `useSkill` was called without one. Turn-based and tactical battles resolve skills with their own rules and do not call it. `onControlsChange(engine, { action, keys, previous })` of the client is called when the player changes a control in the options menu.
+- bdca211: Add the `diagonalMovement` option of `provideClientGlobalConfig()`: with two direction keys held (or a diagonal of the joystick or the gamepad), the player moves diagonally, at the speed of a straight move, and faces the direction pressed last, so 4-direction spritesheets work unchanged. A move input can now carry a `vector`; the server normalizes it and applies the same move as the client prediction.
+
+  Fix: with two direction keys held on two axes (such as up and left), the player stopped, because the keyboard directive sends no direction for that case. Without the option, the player now moves toward the key pressed last.
+
+  In a world of maps, a diagonal move now crosses the edge it reaches (`player.autoChangeMap` follows the move, not only the facing). A direction key released while Shift is held no longer stays held.
+
+### Patch Changes
+
+- 1f537d7: Modules made with `createModule()` (such as `provideScripts()`) now reach the hooks of the game wherever they sit in `providers`. Given after `provideServerModules()`, they were left out of the lobby, so `player.connect` scripts never ran in MMORPG mode.
+- cda16cd: Remove dependencies that games installed without using them. `@rpgjs/vite` no longer depends on `@hono/vite-dev-server`, which nothing imported: a game no longer installs `@hono/node-server`, `minimatch`, `hono`, `wrangler`, `miniflare` and `workerd`, and `npm audit` stops reporting them. `@rpgjs/testing` moves to the development dependencies of `@rpgjs/server`, as only its tests use it.
+  A game that uses `@rpgjs/testing` without declaring it must now install it: `npm install --save-dev @rpgjs/testing`.
+- Updated dependencies [bdca211]
+- Updated dependencies [1f537d7]
+  - @rpgjs/common@5.4.0
+
 ## 5.4.2
 
 ### Patch Changes

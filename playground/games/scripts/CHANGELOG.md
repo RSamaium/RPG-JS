@@ -1,5 +1,21 @@
 # @rpgjs/playground-scripts
 
+## 1.0.6
+
+### Patch Changes
+
+- Updated dependencies [05c32c2]
+- Updated dependencies [bdca211]
+- Updated dependencies [1f537d7]
+- Updated dependencies [1fcafb2]
+- Updated dependencies [7b95421]
+- Updated dependencies [cda16cd]
+  - @rpgjs/server@5.5.0
+  - @rpgjs/client@5.6.0
+  - @rpgjs/script@5.4.0
+  - @rpgjs/common@5.4.0
+  - @rpgjs/vite@5.0.8
+
 ## 1.0.5
 
 ### Patch Changes
