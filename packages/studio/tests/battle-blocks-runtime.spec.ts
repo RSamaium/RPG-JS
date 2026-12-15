@@ -222,6 +222,20 @@ describe('branches of the battle blocks', () => {
     }
   });
 
+  test('run their branches themselves: children a block holds besides them do not run after the battle', async () => {
+    for (const type of ['start_battle', 'start_turn_battle', 'start_tactical_battle']) {
+      const { player } = playerAnswering({ outcome: 'victory' });
+      const { ran, context } = contextFor(player);
+      const executors = { ...context.executors, start_battle, start_turn_battle, start_tactical_battle };
+      await executeBlocksRecursively(
+        [{ id: 'battle', type, data: { troopId: 'slimes', choiceChildren: branches() }, children: [{ id: 'c', type: 'mark', data: { branch: 'children' } }] }] as any,
+        { ...context, executors },
+        executors,
+      );
+      expect(ran).toEqual(['victory']);
+    }
+  });
+
   test('runs the escape branch when the player left a tactical battle (abandon)', async () => {
     const { player } = playerAnswering({ outcome: 'abandon' });
     const { ran, context } = contextFor(player);

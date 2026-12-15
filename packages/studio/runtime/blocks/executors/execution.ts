@@ -37,7 +37,11 @@ export const isEventEnded = (error: unknown): error is EventEnded => error insta
 const BLOCKS_WITH_SELF_MANAGED_CHILDREN = new Set<BlockType>([
   'conditional_branch',
   'show_choices',
-  'query_area'
+  'query_area',
+  // the battle blocks run the branch of their outcome (`choiceChildren`)
+  'start_battle',
+  'start_turn_battle',
+  'start_tactical_battle'
 ]);
 
 /**
