@@ -439,6 +439,37 @@ createServer({ providers: [provideScripts(scripts), provideStudioGame({ runtimeM
 
 `scripts` only needs `install(script)` and `uninstall(id)`, so `@rpgjs/studio` does not depend on `@rpgjs/script`. For another interpreter, `installPlugins(plugins)` receives the same list.
 
+#### Blocks of events of a plugin
+
+A plugin can declare blocks of events as data, in `blocks` (by name): a `label`, a `description`, an `icon` and the `schema` of its form (a JSON Schema object). Placed in an event, the block has the type `<pluginId>_<name>` and emits the signal `<pluginId>.<name>` to the scripts, with the fields of its form:
+
+```json
+{ "pluginId": "quests", "version": 3, "scripts": [...],
+  "blocks": { "finish": { "label": "Finish a quest", "schema": { "type": "object", "properties": { "questId": { "type": "string" } } } } } }
+```
+
+```js
+// a script of the plugin: the block « Finish a quest » (quests_finish) placed after the elder says thanks
+on("quests.finish", (e) => {
+  const quest = $data.get("quests_quest", e.questId);
+  $player.gold += quest.reward;
+});
+```
+
+With `scripts` given to `provideStudioGame`, the runtime links them:
+
+- Before the scripts of the plugins are installed, the signals of their blocks are added to the `ScriptService` (`setSignals`), so a script may listen to the block of its plugin or of another one. The fields of the form describe the payload.
+- An event, a map, an item or a skill that runs the block emits the signal once, for the player who plays the workflow, with the fields of the block only, and goes on when the listeners are done.
+- A workflow without a player (the start of a map) emits nothing.
+- A plugin disabled or removed: its blocks no longer run (no executor) and their signals are gone.
+- A block whose signal is already a signal of the game (a plugin `battle` with a block `end` gives `battle.end`) emits nothing, with a warning: a plugin cannot fake a signal of the game.
+- A block whose type is a block of Studio (`show_text`...) is ignored, with a warning: a plugin never replaces a block of Studio. Only the game can, with `blockExecutors`.
+- An executor of the game (`blockExecutors`) for the same block type wins over the one of the plugin.
+
+- Two blocks with the same type (a plugin `a_b` with a block `c`, a plugin `a` with a block `b_c` both give `a_b_c`): the first one keeps it, the other is ignored with a warning.
+
+A shared runtime (`resolveStartup`) has no single project: `syncStudioPluginsToScripts(scripts, plugins)`, called by its host, sets the signals, but the runtime registers no executor for the blocks of the plugins (an event that runs one logs `No executor found`). Such a game gives them itself in `blockExecutors`, made with `studioPluginBlockExecutors(scripts, plugins)`, knowing that these executors are the same for every project of the process. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.
+
 ### Record saved while a player is on the map
 
 A map room reads the database of the project when a player joins the map, and the data provider keeps it in a cache. A record the Studio saves afterwards (a troop created in the editor, for example) is not in `map.database()` until the map is loaded again. A game module that cannot find the record it needs calls `refreshStudioDatabase(map)`, on the server:

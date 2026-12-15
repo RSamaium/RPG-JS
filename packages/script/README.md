@@ -108,6 +108,18 @@ scripts while the game runs, and give `signals` to add the signals of a plugin: 
 The fields named `tags`, `mapTags`, `itemTags` and `skillTags` list the tags of the event, the map or the record, empty when
 it has none: filter on a kind of thing rather than on a name with `where: { "event.tags": { has: "help" } }`.
 
+### Signals added while the game runs
+
+The signals given to the constructor (`new ScriptService({ signals })`) are fixed. Signals that come later, such as the blocks of the plugins of a Studio project, are set with `setSignals`: each call replaces the signals the previous one added, and the signals of the game and of the constructor stay (a name among them is ignored, with a warning). It returns the names it accepted. Scripts installed from then on may listen to them, and `emit` sends them.
+
+```ts
+scripts.setSignals({
+  "quests.finish": { doc: "The block « Finish a quest » ran", payload: { questId: { type: "string" } } },
+});
+scripts.install({ id: "quests/main", source: `on("quests.finish", (e) => { log(e.questId) })` });
+await scripts.emit("quests.finish", { questId: "elder" }, { player, map: player.getCurrentMap() });
+```
+
 ### Signals of a module and of Action Battle
 
 A module binds its own hooks with a scope of its own (`scope: "tactical"`), and the tools take the signals it adds:

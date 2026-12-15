@@ -6,7 +6,7 @@ import { runPlayerEventOnce } from "./event-execution-guard";
 import { createStudioRuntimeEventEditing } from "./runtime-event-editing";
 import { Move, RpgEvent, RpgMap, RpgPlayer, RpgServer, type RpgGameplayRoom, provideServerMapStreaming, type RpgPlayerConnectionContext } from "@rpgjs/server";
 import { defineModule, normalizeLightingState, WorldMapsManager, type RpgActionInput, type WorldMapConfig } from "@rpgjs/common";
-import { createBlockExecutionService } from "./block-executor";
+import { configureStudioPluginBlockExecutors, createBlockExecutionService } from "./block-executor";
 import { runStudioGuiInteraction } from "./gui-workflow";
 import { apiUrl, configureStudioConstants } from "./constants";
 import { RATIO_MAP_X, RATIO_MAP_Y } from "@common/map";
@@ -16,7 +16,7 @@ import { applyTriggerSettings, getEventTypeRuntime, getGraphicKey, getGraphicSca
 import { normalizeEventType } from "@common/event-types";
 import { normalizeWeatherState } from "@common/weather";
 import { getGameDataProvider, getStudioGameRuntimeConfig, configureStudioGameRuntime, invalidateGameDataProviderProject, normalizeBundleBasePath, onGameDataInvalidated, resetGameDataProvider, shouldReadEventsFromBundle } from "./data-provider";
-import { syncStudioPluginsToScripts, type StudioScriptHost } from "./plugins";
+import { studioPluginBlockExecutors, syncStudioPluginsToScripts, type StudioScriptHost } from "./plugins";
 import type { GameDataProvider, GameRuntimeMode, StudioPlugin } from "./data-provider";
 import { normalizeStudioDatabase, normalizeStudioDatabaseRecord } from "./database-normalizer";
 import { createStudioDefaultClass, normalizeStudioSkillsToLearn } from "./skills-to-learn";
@@ -1176,7 +1176,11 @@ export default (_config?: unknown) => {
   // it replaces them together with the map, and the provider no longer reads them (it could not know which version this room runs).
   let pluginsFromSnapshot = false;
   const applyProjectPlugins = async (plugins: StudioPlugin[]) => {
-    if (config.scripts) syncStudioPluginsToScripts(config.scripts, plugins);
+    if (config.scripts) {
+      // the blocks of the plugins emit their signal to the scripts; a plugin disabled or removed has no executor anymore
+      configureStudioPluginBlockExecutors(studioPluginBlockExecutors(config.scripts, plugins));
+      syncStudioPluginsToScripts(config.scripts, plugins);
+    }
     await config.installPlugins?.(plugins);
   };
   const installProjectPlugins = config.scripts || config.installPlugins

@@ -422,6 +422,27 @@ export class BlockExecutionService {
 
 
 let gameBlockExecutors: CustomBlockExecutors | undefined;
+let pluginBlockExecutors: CustomBlockExecutors | undefined;
+
+/**
+ * Sets the executors of the blocks of the enabled plugins of the project (`studioPluginBlockExecutors`): replaced each time the
+ * plugins are read again. The executors of the game (`blockExecutors`) win over them, and a block type of Studio is never replaced.
+ *
+ * @param executors - The executors of the blocks of the plugins, by block type
+ */
+export const configureStudioPluginBlockExecutors = (executors?: CustomBlockExecutors): void => {
+  const builtIn = createExecutorRegistry() as Record<string, unknown>;
+  const kept: CustomBlockExecutors = {};
+  for (const [type, executor] of Object.entries(executors ?? {})) {
+    // a block of a plugin never replaces a block of Studio (`show_text`...): only the game may (`blockExecutors`)
+    if (Object.prototype.hasOwnProperty.call(builtIn, type)) {
+      console.warn(`[studio] the block "${type}" of a plugin is ignored: it is a block of Studio`);
+      continue;
+    }
+    kept[type] = executor;
+  }
+  pluginBlockExecutors = Object.keys(kept).length > 0 ? kept : undefined;
+};
 
 /**
  * Sets the block executors a game gave to `provideStudioGame({ blockExecutors })`.
@@ -445,6 +466,6 @@ export const createBlockExecutionService = (
   options?: BlockExecutionOptions,
 ): BlockExecutionService => {
   const service = new BlockExecutionService(player, event, map, options);
-  if (gameBlockExecutors) service.addCustomExecutors(gameBlockExecutors);
+  if (pluginBlockExecutors || gameBlockExecutors) service.addCustomExecutors({ ...pluginBlockExecutors, ...gameBlockExecutors });
   return service;
 };

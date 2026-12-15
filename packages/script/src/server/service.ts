@@ -142,13 +142,16 @@ export class ScriptService {
   logs: ScriptLog[] = [];
   /** The failures already written to the console, so that a listener failing on every tick is reported once. */
   private reported = new Set<string>();
+  /** The signals of the game and the ones given to the constructor: `setSignals` never changes them. */
+  private readonly fixedSignals: Record<string, SignalDesc>;
 
   constructor(options: ScriptServiceOptions = {}) {
     this.bindings = [...DEFAULT_SIGNAL_BINDINGS, ...(options.bindings ?? [])];
     const described = Object.fromEntries(this.bindings.flatMap((b) => (b.describe ? [[b.signal, b.describe]] : [])));
     this.http = options.http;
     this.limits = options.limits;
-    this.description = withHttpDescription({ ...GAME_API_DESCRIPTION, signals: { ...GAME_API_DESCRIPTION.signals, ...described, ...options.signals } }, this.http?.connections);
+    this.fixedSignals = { ...GAME_API_DESCRIPTION.signals, ...described, ...options.signals };
+    this.description = withHttpDescription({ ...GAME_API_DESCRIPTION, signals: { ...this.fixedSignals } }, this.http?.connections);
     this.registry = new SignalRegistry({ description: this.description, impl: this.http ? withHttpImpl(GAME_API_IMPL) : GAME_API_IMPL, limits: options.limits });
     this.stateStore = options.stateStore;
     this.onLog = options.onLog;
@@ -185,6 +188,34 @@ export class ScriptService {
       console.error(`[script] "${script.id}" was refused: ${message}`);
       return false;
     }
+  }
+
+  /**
+   * Sets the signals added while the game runs, such as the ones of the blocks of the plugins of a Studio project: they replace the
+   * ones a previous call added. The signals of the game and the ones given to the constructor stay, and a name among them is
+   * ignored (with a warning). Scripts installed from then on may listen to them, and `emit` sends them. A script already installed
+   * keeps listening to a signal that is gone, but nothing emits it anymore.
+   *
+   * @param signals - The signals, by name (`"quests.finish"`), with their payload
+   * @example
+   * ```ts
+   * scripts.setSignals({
+   *   "quests.finish": { doc: "The block « Finish a quest » ran", payload: { questId: { type: "string" } } },
+   * })
+   * ```
+   */
+  setSignals(signals: Record<string, SignalDesc>): string[] {
+    const added: Record<string, SignalDesc> = {};
+    for (const [name, desc] of Object.entries(signals ?? {})) {
+      if (Object.prototype.hasOwnProperty.call(this.fixedSignals, name)) {
+        console.warn(`[script] the signal "${name}" is already a signal of the game: it is not replaced`);
+        continue;
+      }
+      added[name] = desc;
+    }
+    // the registry and the compiler read this description: the signals change in place
+    (this.description as { signals?: Record<string, SignalDesc> }).signals = { ...this.fixedSignals, ...added };
+    return Object.keys(added);
   }
 
   uninstall(id: string): void {
