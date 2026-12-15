@@ -23,6 +23,15 @@ const Fireball = {
 // A skill without action keeps the native rule of `player.useSkill`.
 const Focus = { id: "focus", name: "Focus", spCost: 1, hitRate: 1, _type: "skill" as const };
 
+// A skill with a cooldown: a second use right after the first is refused.
+const Slash = {
+  ...Fireball,
+  id: "slash",
+  name: "Slash",
+  spCost: 1,
+  action: { ...Fireball.action, cooldownMs: 10_000 },
+};
+
 let fixture: TestingFixture;
 let player: RpgPlayer;
 let skillUses: Array<{ skillId: string; targets: number }> = [];
@@ -31,7 +40,7 @@ const battle = createActionBattleServer();
 beforeEach(async () => {
   skillUses = [];
   const server = defineModule({
-    database: async () => ({ fireball: Fireball, focus: Focus }),
+    database: async () => ({ fireball: Fireball, focus: Focus, slash: Slash }),
     maps: [{ id: "skill-map", file: "", width: 640, height: 480 }],
     player: {
       async onConnected(p: RpgPlayer) {
@@ -199,10 +208,18 @@ describe("onSkillUse with Action Battle", () => {
     expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
   });
 
-  test("the skill key tells it once", async () => {
-    await spawnSlime();
+  test("the skill key tells it once, with the target it aimed at", async () => {
+    // The skill key aims at the enemy the player faces, close enough for the soft targeting.
+    await spawnSlime("slime", 180, 100);
+    player.changeDirection("right" as any);
     await input(ACTION_BATTLE_SKILL_USE, { id: "fireball" });
-    expect(skillUses.map((use) => use.skillId)).toEqual(["fireball"]);
+    expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
+  });
+
+  test("player.useSkill without a target tells the target Action Battle picked", async () => {
+    await spawnSlime();
+    player.useSkill("fireball");
+    expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
   });
 
   test("a hotbar slot tells it once", async () => {
@@ -229,6 +246,15 @@ describe("onSkillUse with Action Battle", () => {
     await input(ACTION_BATTLE_SKILL_USE, { id: "fireball" });
     expect(() => player.useSkill("fireball")).toThrow();
     expect(skillUses).toEqual([]);
+  });
+
+  test("a use refused by a cooldown tells nothing", async () => {
+    await spawnSlime();
+    player.learnSkill("slash");
+    await input(ACTION_BATTLE_SKILL_USE, { id: "slash" });
+    await input(ACTION_BATTLE_SKILL_USE, { id: "slash" });
+    expect(() => player.useSkill("slash")).toThrow();
+    expect(skillUses.map((use) => use.skillId)).toEqual(["slash"]);
   });
 
   test("a skill without action, by the skill key, tells it once", async () => {

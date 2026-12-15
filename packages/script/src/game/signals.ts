@@ -132,7 +132,7 @@ export const GAME_SIGNALS: Record<string, SignalDesc> = {
     },
   },
   "player.skillUse": {
-    doc: "A player uses a skill with success, on the map or in a battle, whatever battle system runs it. A use that is refused (not enough SP, a missed hit) is not told.",
+    doc: "A player uses a skill with success, on the map or with Action Battle. Turn-based and tactical battles resolve skills with their own rules and do not tell it (listen to battle.command there). A use that is refused (not enough SP, a missed hit, a cooldown) is not told.",
     payload: {
       skill: { type: "string", doc: "Id of the skill." },
       skillTags: TAG_LIST("the skill in the database", "skillTags", "heal"),

@@ -118,6 +118,14 @@ export interface RpgClientEngineHooks {
      *
      * @prop { (engine: RpgClientEngine, change: { action: string, keys: string[], previous: string[] }) => any } [onControlsChange]
      * @memberof RpgEngineHooks
+     * @example
+     * ```ts
+     * const engine: RpgEngineHooks = {
+     *   onControlsChange(engine, { action, keys, previous }) {
+     *     console.log(`${action}: ${previous.join(', ')} -> ${keys.join(', ')}`)
+     *   }
+     * }
+     * ```
      */
     onControlsChange?: (engine: RpgClientEngine, change: ControlsChange) => any
 

@@ -327,7 +327,7 @@ The turn-based battles (`@rpgjs/turn-battle`) and the tactical battles (`@rpgjs/
 - `player: RpgPlayer` - The player who used the skill
 - `payload.skillId: string` - Skill identifier
 - `payload.skill` - The used skill data, as `useSkill` returns it
-- `payload.targets: RpgPlayer[]` - The targets given to `useSkill` (empty for a skill used without a target)
+- `payload.targets: RpgPlayer[]` - The targets of the use: the ones given to `useSkill`, or the ones the battle system picked (Action Battle aims at the nearest enemy when none is given). Empty for a skill used without a target
 
 **Example:**
 ```ts
@@ -340,7 +340,7 @@ const player: RpgPlayerHooks = {
 
 Scripts of `@rpgjs/script` hear the same use with the `player.skillUse` signal.
 
-A battle system that uses a skill outside `player.useSkill` (a button of its own interface) tells it with `notifySkillUse(player, skillId, skill, target?)` from `@rpgjs/server`. Inside `player.useSkill` it does nothing, so a use is never told twice.
+A battle system that uses a skill outside `player.useSkill` (a button of its own interface) tells it with `notifySkillUse(player, skillId, skill, target?)` from `@rpgjs/server`. Inside `player.useSkill` it does not call the hook again, so a use is never told twice: it only gives `useSkill` the target the battle system picked.
 
 ### onDead
 
