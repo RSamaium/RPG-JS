@@ -179,5 +179,18 @@ describe("blocks of the plugins", () => {
     await executors.quests_finish({ player: { id: "p1", getCurrentMap: () => null } } as any, { questId: "q" });
     expect(host.emit).toHaveBeenCalledTimes(1);
   });
-});
 
+  it("keeps the first of two blocks with the same type, with a warning", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    // `a_b` + `c` and `a` + `b_c` both give the block type `a_b_c`
+    const first = { pluginId: "a_b", version: 1, scripts: [], blocks: { c: { label: "C", schema: { properties: {} } } } };
+    const second = { pluginId: "a", version: 1, scripts: [], blocks: { b_c: { label: "BC", schema: { properties: {} } } } };
+    const host = { install: vi.fn(), uninstall: vi.fn(), emit: vi.fn(async () => undefined) };
+    const executors = studioPluginBlockExecutors(host, [first, second] as any);
+
+    await executors.a_b_c({ player: { id: "p1", getCurrentMap: () => null } } as any, {});
+    expect(host.emit).toHaveBeenCalledWith("a_b.c", {}, expect.anything());
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('"a_b_c"'));
+    warn.mockRestore();
+  });
+});

@@ -81,5 +81,22 @@ describe("blocks of the plugins", () => {
       warn.mockRestore();
     }
   });
-});
 
+  test("an executor of the game wins over the one of a plugin for the same block type", () => {
+    const fromPlugin = vi.fn();
+    const fromGame = vi.fn();
+    try {
+      configureStudioPluginBlockExecutors({ quests_finish: fromPlugin });
+      configureStudioBlockExecutors({ quests_finish: fromGame });
+      const executors = (createBlockExecutionService(null, null) as any).executors;
+      expect(executors.quests_finish).toBe(fromGame);
+
+      // without the game's executor, the plugin's runs
+      configureStudioBlockExecutors(undefined);
+      expect((createBlockExecutionService(null, null) as any).executors.quests_finish).toBe(fromPlugin);
+    } finally {
+      configureStudioPluginBlockExecutors(undefined);
+      configureStudioBlockExecutors(undefined);
+    }
+  });
+});

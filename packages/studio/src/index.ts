@@ -114,7 +114,8 @@ export interface StudioGameModuleConfig {
    * The blocks of events of the plugins (`blocks`) are linked to the scripts too: before the scripts are installed, the
    * signal `<pluginId>.<name>` of each block is added (`setSignals`), and an event, a map, an item or a skill that runs
    * the block (type `<pluginId>_<name>`) emits it once, for the player who plays the workflow, with the fields of its
-   * form. A plugin disabled or removed: its blocks no longer run and their signals are gone.
+   * form. A plugin disabled or removed: its blocks no longer run and their signals are gone. A shared runtime registers no
+   * executor for them: its game gives them in `blockExecutors` (`studioPluginBlockExecutors`).
    */
   scripts?: StudioScriptHost;
   /**

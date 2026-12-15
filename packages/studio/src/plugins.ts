@@ -87,7 +87,8 @@ export const studioPluginBlockSignals = (plugins: readonly StudioPlugin[]): Reco
 /**
  * The executors of the blocks of `plugins`, by block type (`<pluginId>_<name>`): each one emits the signal of its block to the
  * scripts of `host`, once, for the player who plays the workflow, with the fields of its form only. A workflow without a player
- * (the start of a map) emits nothing. The workflow goes on when the listeners are done.
+ * (the start of a map) emits nothing. The workflow goes on when the listeners are done. Two blocks with the same type (a plugin
+ * `a_b` with a block `c`, a plugin `a` with a block `b_c`): the first one keeps it, the other is ignored with a warning.
  */
 export const studioPluginBlockExecutors = (host: StudioScriptHost, plugins: readonly StudioPlugin[]): CustomBlockExecutors => {
   const executors: CustomBlockExecutors = {};
@@ -95,7 +96,13 @@ export const studioPluginBlockExecutors = (host: StudioScriptHost, plugins: read
     for (const [name, block] of Object.entries(plugin.blocks ?? {})) {
       const signal = studioPluginBlockSignal(plugin.pluginId, name);
       const fields = blockFields(block);
-      executors[studioPluginBlockType(plugin.pluginId, name)] = async (context, params) => {
+      const type = studioPluginBlockType(plugin.pluginId, name);
+      // `a_b` + `c` and `a` + `b_c` give the same type `a_b_c`: the first block keeps it
+      if (Object.prototype.hasOwnProperty.call(executors, type)) {
+        console.warn(`[studio] the block "${name}" of the plugin "${plugin.pluginId}" is ignored: the block type "${type}" is already the one of another block of a plugin`);
+        continue;
+      }
+      executors[type] = async (context, params) => {
         const player = context.player;
         if (!player || !host.emit) return;
         // a signal the host refused (a signal of the game, such as `battle.end`) is never emitted by a block of a plugin

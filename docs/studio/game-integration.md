@@ -466,7 +466,9 @@ With `scripts` given to `provideStudioGame`, the runtime links them:
 - A block whose type is a block of Studio (`show_text`...) is ignored, with a warning: a plugin never replaces a block of Studio. Only the game can, with `blockExecutors`.
 - An executor of the game (`blockExecutors`) for the same block type wins over the one of the plugin.
 
-A shared runtime (`resolveStartup`) links them itself: `studioPluginBlockExecutors(scripts, plugins)` makes the executors, and `syncStudioPluginsToScripts` sets the signals. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.
+- Two blocks with the same type (a plugin `a_b` with a block `c`, a plugin `a` with a block `b_c` both give `a_b_c`): the first one keeps it, the other is ignored with a warning.
+
+A shared runtime (`resolveStartup`) has no single project: `syncStudioPluginsToScripts(scripts, plugins)`, called by its host, sets the signals, but the runtime registers no executor for the blocks of the plugins (an event that runs one logs `No executor found`). Such a game gives them itself in `blockExecutors`, made with `studioPluginBlockExecutors(scripts, plugins)`, knowing that these executors are the same for every project of the process. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.
 
 ### Record saved while a player is on the map
 

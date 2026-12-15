@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import studioServer, { loadStudioPlugins } from "../src/server";
+import { createBlockExecutionService } from "../src/block-executor";
 import { configureStudioGameRuntime, invalidateGameDataProviderProject, resetGameDataProvider } from "../src/data-provider";
 
 const plugins = [{ pluginId: "quests", version: 2, scripts: [{ name: "main", tree: { type: "Program" } }] }];
@@ -92,6 +93,27 @@ describe("installing the plugins of a published snapshot", () => {
     published = [];
     invalidateGameDataProviderProject("p1");
     await vi.waitFor(() => expect(scripts.uninstall).toHaveBeenCalledWith("quests/main"));
+  });
+
+  it("gives the blocks of the enabled plugins an executor, and takes it back when the plugin is disabled", async () => {
+    configureStudioGameRuntime({ projectId: "p1", runtimeMode: "published", bundleBasePath: "/published" });
+    let published: unknown = [{ ...plugins[0], blocks: { finish: { label: "Finish", schema: { properties: { questId: { type: "string" } } } } } }];
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (input) =>
+      String(input).endsWith("/plugins.json") ? Response.json(published) : new Response("no", { status: 404 }));
+    const scripts = { install: vi.fn(() => true), uninstall: vi.fn(), setSignals: vi.fn((signals: object) => Object.keys(signals)), emit: vi.fn(async () => undefined) };
+    const module: any = studioServer({ projectId: "p1", runtimeMode: "published", scripts });
+    const executorOf = (type: string) => (createBlockExecutionService(null, null) as any).executors[type];
+
+    await module.engine.onStart();
+    expect(executorOf("quests_finish")).toBeTypeOf("function");
+    const player = { id: "hero", getCurrentMap: () => null };
+    await executorOf("quests_finish")({ player }, { questId: "elder-help" });
+    expect(scripts.emit).toHaveBeenCalledWith("quests.finish", { questId: "elder-help" }, expect.objectContaining({ player }));
+
+    // the plugin is disabled: its block has no executor anymore
+    published = [];
+    invalidateGameDataProviderProject("p1");
+    await vi.waitFor(() => expect(executorOf("quests_finish")).toBeUndefined());
   });
 
   describe("with the maps of a published version (MMORPG, no server restart)", () => {
