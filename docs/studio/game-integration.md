@@ -557,6 +557,46 @@ The runtime maps these workflows to the native item hooks. Workflow blocks run
 in order for each player, can call Common Events, and keep the normal RPGJS item
 or equipment behavior.
 
+### Observe the blocks a game runs
+
+`observeBlockExecution` tells which blocks the game runs and which ones fail, in
+every workflow: events, Common Events, items, skills and maps. A tool around the
+game, such as the journal of a test play, can listen to it:
+
+```ts
+import { observeBlockExecution } from "@rpgjs/studio/server"
+
+const stop = observeBlockExecution(({ phase, blockType, blockId, params, context, depth, error }) => {
+  if (phase === "missing") console.warn(`No executor for ${blockType} [${blockId}]`)
+  if (phase === "error") console.error(`${blockType} [${blockId}] failed for ${context.player?.id}`, error)
+  if (phase === "end" && blockType === "show_choices") {
+    console.log("chose", context.getVariable?.("lastChoice"))
+  }
+})
+
+// later
+stop()
+```
+
+| Phase | When |
+| --- | --- |
+| `start` | before the executor of the block runs |
+| `end` | after it resolved; `context` holds what the block wrote, such as `lastChoice` |
+| `error` | the executor threw; the error still stops the workflow |
+| `missing` | no executor exists for the type of the block; the block is skipped |
+
+An error is told once in a run, by the block that threw it, even when a parent block
+that runs its own children (`show_choices`, `conditional_branch`) throws it again; the
+same error thrown in another run is told again. An
+observer that throws does not stop the game: its error is caught and logged as a
+warning. Adjacent `show_cinematic` blocks play as one sequence, and each block is
+still told: when the sequence fails, each of its blocks is told as failed. `depth`
+is 0 for the blocks of the workflow, and one more for the children of a block and
+for the blocks a block runs itself: the answer chosen in `show_choices`, a branch of
+`conditional_branch`, the blocks of a Common Event, or the blocks a custom executor
+runs with `executeBlocksRecursively` (from `@rpgjs/studio/runtime`, where
+`observeBlockExecution` is exported too).
+
 The same Studio enemy definition can be placed on a map more than once. The
 runtime keeps the first placement's legacy id and assigns deterministic ids
 such as `enemy-id::2` to later placements, while preserving `sourceEventId` for

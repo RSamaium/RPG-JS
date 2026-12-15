@@ -14,6 +14,14 @@ import {
   logBlockSequenceEnd,
   formatBlockName
 } from './utils';
+import { notifyBlockExecution } from './observer';
+
+/**
+ * The depth of the blocks an executor runs itself (the answers of `show_choices`, a branch of `conditional_branch`,
+ * a Common Event): the depth of that executor's block, plus one. Kept on the context, which those executors pass on.
+ */
+const CHILD_DEPTH = Symbol.for('rpgjs.studio.childBlockDepth');
+type WithChildDepth = { [CHILD_DEPTH]?: number };
 
 /**
  * Block types that handle their own children execution
@@ -31,6 +39,9 @@ const BLOCKS_WITH_SELF_MANAGED_CHILDREN = new Set<BlockType>([
  * This function looks up the executor for the given block type and executes it
  * with the provided context and parameters. If no executor is found, a warning
  * is logged and execution continues.
+ *
+ * Each step is told to the observers of `observeBlockExecution`: `start`, then `end` or `error`, or `missing`
+ * when no executor exists for the type.
  * 
  * @typeParam T - The block type
  * @param blockType - The type of block to execute
@@ -58,23 +69,34 @@ export async function executeBlock<T extends BlockType>(
   depth: number = 0
 ): Promise<void> {
   const executor = executors[blockType];
+  // Merge children from block into params if block is provided
+  const finalParams = (block?.children
+    ? { ...params, children: block.children }
+    : params) as Record<string, unknown>;
+  const record = { blockType, blockId: block?.id, params: finalParams, context, depth };
+
   if (!executor) {
     console.warn(`No executor found for block type: ${blockType}`);
+    notifyBlockExecution({ ...record, phase: 'missing' });
     return;
   }
-
-  // Merge children from block into params if block is provided
-  const finalParams = block?.children
-    ? { ...params, children: block.children }
-    : params;
 
   const startTime = isLocalhost() 
     ? (typeof performance !== 'undefined' ? performance.now() : Date.now()) 
     : undefined;
 
+  notifyBlockExecution({ ...record, phase: 'start' });
+  const depthHolder = context as GameExecutionContext & WithChildDepth;
+  const parentDepth = depthHolder[CHILD_DEPTH];
+  depthHolder[CHILD_DEPTH] = depth + 1;
   try {
-    await executor(context, finalParams as Record<string, unknown>);
-    
+    try {
+      await executor(context, finalParams);
+    } finally {
+      depthHolder[CHILD_DEPTH] = parentDepth;
+    }
+    notifyBlockExecution({ ...record, phase: 'end' });
+
     // Log execution after successful completion
     if (startTime !== undefined) {
       const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
@@ -82,6 +104,7 @@ export async function executeBlock<T extends BlockType>(
       logBlockExecution(blockType, block?.id, finalParams as Record<string, unknown>, depth, duration);
     }
   } catch (error) {
+    notifyBlockExecution({ ...record, phase: 'error', error });
     // Log error in development
     if (isLocalhost()) {
       console.error(
@@ -95,6 +118,20 @@ export async function executeBlock<T extends BlockType>(
 }
 
 /**
+ * Gets executors from context with error handling
+ * 
+ * @param context - The execution context
+ * @returns The executors registry
+ * @throws Error if executors are not available in context
+ */
+export function getExecutorsFromContext(context: GameExecutionContext): RuntimeBlockExecutorRegistry {
+  if (!context.executors) {
+    throw new Error('Executors not available in execution context. Make sure to set context.executors when creating the context.');
+  }
+  return context.executors;
+}
+
+/**
  * Executes a sequence of blocks recursively, including their children
  * 
  * This function executes blocks in sequence and recursively processes any child blocks
@@ -104,7 +141,7 @@ export async function executeBlock<T extends BlockType>(
  * @param blocks - Array of blocks to execute
  * @param context - The execution context
  * @param executors - Registry of block executors
- * @param depth - Current nesting depth for logging
+ * @param depth - Nesting depth for logging and observers. Left out: 0 for a workflow, or one more than the block whose executor calls it.
  * 
  * @example
  * ```typescript
@@ -123,25 +160,12 @@ export async function executeBlock<T extends BlockType>(
  * await executeBlocksRecursively(blocks, gameContext, executors);
  * ```
  */
-/**
- * Gets executors from context with error handling
- * 
- * @param context - The execution context
- * @returns The executors registry
- * @throws Error if executors are not available in context
- */
-export function getExecutorsFromContext(context: GameExecutionContext): RuntimeBlockExecutorRegistry {
-  if (!context.executors) {
-    throw new Error('Executors not available in execution context. Make sure to set context.executors when creating the context.');
-  }
-  return context.executors;
-}
-
 export async function executeBlocksRecursively(
   blocks: AnyBlockInstance[],
   context: GameExecutionContext,
   executors: RuntimeBlockExecutorRegistry,
-  depth: number = 0
+  // blocks run by an executor (the answers of show_choices…) are one level below its block
+  depth: number = (context as GameExecutionContext & WithChildDepth)[CHILD_DEPTH] ?? 0
 ): Promise<void> {
   if (!Array.isArray(blocks) || blocks.length === 0) {
     return;
@@ -167,11 +191,23 @@ export async function executeBlocksRecursively(
       // Only batch adjacent standard cinematic blocks without children. Custom
       // executors and control-flow boundaries keep their existing semantics.
       if (block.type === 'show_cinematic' && !block.children?.length && executors['show_cinematic'] === (show_cinematic as unknown)) {
-        const videos = [block.data as BlockParamsMap['show_cinematic']];
+        const batch = [block];
         while (blocks[index + 1]?.type === 'show_cinematic' && !blocks[index + 1]?.children?.length) {
-          videos.push(blocks[++index].data as BlockParamsMap['show_cinematic']);
+          batch.push(blocks[++index]);
         }
-        await playCinematicSequence(context, videos);
+        const records = batch.map((cinematic) => ({
+          blockType: cinematic.type, blockId: cinematic.id, params: cinematic.data as Record<string, unknown>, context, depth,
+        }));
+        // the videos of adjacent cinematic blocks play as one sequence: each block is told as it would run alone
+        for (const record of records) notifyBlockExecution({ ...record, phase: 'start' });
+        try {
+          await playCinematicSequence(context, batch.map((cinematic) => cinematic.data as BlockParamsMap['show_cinematic']));
+        } catch (error) {
+          // one sequence failed: every block of it, each told as started, is told as failed
+          records.forEach((record, i) => notifyBlockExecution({ ...record, phase: 'error', error }, { sameError: i > 0 }));
+          throw error;
+        }
+        for (const record of records) notifyBlockExecution({ ...record, phase: 'end' });
         continue;
       }
       // Execute the block itself, passing the full block so children are available in params
