@@ -1,5 +1,6 @@
 import { describe, expect, expectTypeOf, test } from "vitest";
-import { createModule, defineModule } from "./modules";
+import { Context, inject, injector } from "@signe/di";
+import { createModule, defineModule, findModules, ModulesToken, orderModuleProviders, provideModules, type Hooks } from "./modules";
 
 describe("canonical module helpers", () => {
   test("defineModule preserves the precise module type and value", () => {
@@ -27,5 +28,25 @@ describe("canonical module helpers", () => {
       provide: "FeatureModuleClient",
       meta: { client: true, isModule: true },
     });
+  });
+
+  test("orderModuleProviders lets ModulesToken see a module given after it", async () => {
+    const early = { player: { onConnected: () => "early" } };
+    const late = { player: { onConnected: () => "late" } };
+    const other = { provide: "Other", useValue: 1 };
+    const providers = [
+      ...createModule("Early", [{ server: early }]),
+      provideModules([], "server", (modules, context) => [...findModules(context, "Server").map((m) => m.server), ...modules]),
+      other,
+      ...createModule("Late", [{ server: late }]),
+    ];
+
+    const ordered = orderModuleProviders(providers);
+    expect(ordered.map((p: any) => p.provide)).toEqual(["EarlyModuleServer", "LateModuleServer", ModulesToken, "Other"]);
+
+    const context = new Context();
+    await injector(context, ordered as any);
+    const fns = inject<Hooks>(context, ModulesToken).getHookFunctions("server-player-onConnected");
+    expect(fns.map((fn) => fn())).toEqual(["early", "late"]);
   });
 });

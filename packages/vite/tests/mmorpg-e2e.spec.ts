@@ -1,8 +1,8 @@
-import { afterEach, beforeEach, describe, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
-import { defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
+import { createModule, defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
 import {
   clearInject as clearServerInject,
   createServer,
@@ -46,6 +46,7 @@ import {
   tacticalUnit,
 } from "../../tactical-rpg/src/server";
 import { provideTacticalClient } from "../../tactical-rpg/src/client";
+import { provideScripts, scriptHooks, ScriptService } from "../../script/src/server";
 
 /**
  * End-to-end MMORPG harness: a real Node HTTP/WebSocket server hosting the
@@ -89,12 +90,14 @@ async function startClient(
   host: string,
   clientModule: RpgClient = {},
   providers: unknown[] = [provideTestingLoadMap()],
+  providersAfterModules: unknown[] = [],
 ): Promise<RpgClientEngine> {
   await startGame({
     providers: [
       provideClientGlobalConfig({ bootstrapCanvasOptions: { enableLayout: false } }),
       ...providers,
       provideClientModules([clientModule]),
+      ...providersAfterModules,
       ...provideMmorpg({
         host,
         connectionIdScope: "ephemeral",
@@ -189,6 +192,53 @@ describe("MMORPG end-to-end", () => {
     expect((engine as any).webSocket.getCurrentRoom()).toBe("map-map1");
     expect(currentPlayer.x()).toBe(100);
     expect(currentPlayer.y()).toBe(100);
+  });
+
+  test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {
+    // The order of docs/guide/scripts.md: the lobby must see the Scripts module even though it is given last.
+    const logs: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer, [
+      provideScripts({
+        scripts: [{ id: "welcome", source: `on("player.connect", () => { log("connected"); });` }],
+        onLog: (entry) => logs.push(`${entry.script}:${entry.message}`),
+      }),
+    ]);
+
+    const engine = await startClient(server.host);
+    await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    await waitFor(() => logs.includes("welcome:connected"), "the player.connect script");
+    expect(logs).toEqual(["welcome:connected"]);
+  });
+
+  test("runs the hooks of a client module given after provideClientModules", async () => {
+    const clientCalls: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer);
+
+    await startClient(server.host, {}, [provideTestingLoadMap()], createModule("LateClient", [{
+      client: {
+        engine: {
+          onConnected() {
+            clientCalls.push("late:onConnected");
+          },
+        },
+      },
+    }]));
+
+    await waitFor(() => clientCalls.includes("late:onConnected"), "the hook of the late client module");
   });
 
   test("runs client engine and scene hooks in MMORPG mode", async () => {
@@ -439,6 +489,47 @@ describe("MMORPG end-to-end", () => {
 
     await waitFor(() => calls.includes("onDisconnected"), "onDisconnected");
     expect(calls).toContain("onLeaveMap:map1");
+  });
+
+  // Issue #538: a script listening to player.connect that waited for the player kept the client on a black screen.
+  test("does not hold the connection on a script of player.connect that waits or asks the player", async () => {
+    const lines: string[] = [];
+    const errors = vi.spyOn(console, "error").mockImplementation(() => {});
+    const scripts = new ScriptService({
+      scripts: [
+        // through a function, so that the check of the script lets it in: the call fails when it is made
+        { id: "welcome", source: `function greet() { $player.showText("Welcome back"); }\non("player.connect", () => { greet(); });\non("player.joinMap", () => { log("joinMap"); });` },
+        { id: "slow", source: `on("player.connect", () => { log("connect"); wait(4); log("connect done"); });` },
+      ],
+      onLog: (entry) => lines.push(entry.message),
+    });
+    const errorText = () => errors.mock.calls.map((call) => String(call[0])).join("\n");
+    try {
+      const game = defineModule<RpgServer>({
+        maps: [{ id: "map1" }],
+        player: {
+          async onConnected(player) {
+            await player.changeMap("map1", { x: 100, y: 100 });
+          },
+        },
+      }) as RpgServer;
+      // the hooks of the scripts as a module of the game, as `provideScripts` adds them
+      const server = await startMmorpgServer([game, scriptHooks(scripts)]);
+
+      const engine = await startClient(server.host);
+      await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player on the map");
+      await waitFor(() => lines.includes("joinMap"), "the listener of player.joinMap");
+      // on the map while the listener that waits still ran: the order of the lines says it, whatever the speed of the machine
+      await waitFor(() => lines.includes("connect done"), "the end of the listener that waits");
+      expect(lines.indexOf("connect")).toBeLessThan(lines.indexOf("joinMap"));
+      expect(lines.indexOf("joinMap")).toBeLessThan(lines.indexOf("connect done"));
+
+      // the failures of a signal are reported once all its listeners are done
+      await waitFor(() => /"welcome" failed on "player\.connect"/.test(errorText()), "the report of the refused call");
+      expect(errorText()).toMatch(/cannot be called in a listener of player\.connect/);
+    } finally {
+      errors.mockRestore();
+    }
   });
 
   describe("turn-based battle", () => {

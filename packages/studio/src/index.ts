@@ -56,6 +56,8 @@ export {
 } from "./item-workflow";
 export type { StudioEnemyInteraction, StudioEnemyInteractionResolver } from "./enemy-interaction";
 export { runStudioEvent } from "./run-event";
+export { observeBlockExecution } from "@common/blocks/executors/observer";
+export type { BlockExecutionObserver, BlockExecutionPhase, BlockExecutionRecord } from "@common/blocks/executors/observer";
 export { playStudioSkillVisualEffect } from "./skill-visual-effect";
 export { studioProjectileGraphics, studioProjectileLooks } from "./projectile-looks";
 export { playStudioVisualEffect } from "@common/visual-effects";

@@ -1,5 +1,5 @@
 import { injector, type Providers } from "@signe/di";
-import { Hooks, ModulesToken, type RpgProviders } from "@rpgjs/common";
+import { Hooks, ModulesToken, orderModuleProviders, type RpgProviders } from "@rpgjs/common";
 import { lastValueFrom } from "rxjs";
 import { RpgServerEngine } from "../RpgServerEngine";
 import { context } from "./context";
@@ -26,8 +26,9 @@ export function createServer(options: SetupOptions): any {
         LobbyRoom,
         ...collectProvidedServerRooms(options.providers),
       ]);
-      const providers = (options.providers as unknown[]).flat(
-        Infinity,
+      // Module providers go first, so `ModulesToken` sees them whatever their place in the list.
+      const providers = orderModuleProviders(
+        (options.providers as unknown[]).flat(Infinity),
       ) as Providers;
       await injector(context as any, [
         { provide: RpgRoomRegistry, useValue: roomRegistry },
