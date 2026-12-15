@@ -3650,6 +3650,7 @@
       "HandleImpl",
       "Handler",
       "Host",
+      "HostOptions",
       "ItemSnapshot",
       "LightingTransition",
       "Limits",
@@ -3686,6 +3687,7 @@
       "VariableValue",
       "WhereMatcher",
       "apiInfo",
+      "cannotWaitForPlayer",
       "checkArguments",
       "checkValue",
       "compileProgram",
@@ -3701,6 +3703,7 @@
       "readSignature",
       "signatureParams",
       "validateFilter",
+      "waitForPlayerRefusal",
       "whereFailure"
     ],
     "declarations": [

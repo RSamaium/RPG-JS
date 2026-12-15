@@ -19,7 +19,20 @@ export interface SignalDesc {
    * that does not wait can reply: it calls no function and only the methods that answer at once (`$player.getVariable`).
    */
   reply?: string[];
+  /**
+   * Why the player cannot answer anything when the signal fires, and where to ask instead: given, a call that waits for the
+   * player (`waitsForPlayer` of the method: `showText`, `showChoices`…) is refused in its listeners, when the script is checked
+   * and when it runs, since the game would otherwise wait forever. `player.connect` has one: the player is on no map yet.
+   */
+  playerCannotAnswer?: string;
 }
+
+/**
+ * The reason a call that waits for the player (`$player.showText`) is refused in a listener of a signal whose `playerCannotAnswer`
+ * is `why`: the same words for the diagnostic of the compiler and the error of a run.
+ */
+export const waitForPlayerRefusal = (call: string, signal: string, why: string): string =>
+  `"${call}" cannot be called in a listener of ${signal}: it waits for the player, who cannot answer then (${why}), so the game would wait forever`;
 
 /** Comparisons of a number (`gte: 5`), or of any value for `eq` and `ne`. Several in one object must all hold. */
 export type Comparison = { eq?: unknown; ne?: unknown; gt?: number; gte?: number; lt?: number; lte?: number };

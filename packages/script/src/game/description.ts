@@ -11,6 +11,8 @@ const VALUE = "string | number | boolean | null | object";
 
 /** A method that mirrors one of the engine: checked against its signature and called as it is (see `MethodDesc.engine`). */
 const engine = (target: string, sig: string, doc?: string, sync?: boolean): MethodDesc => ({ engine: target, sig, ...(doc ? { doc } : {}), ...(sync ? { sync } : {}) });
+/** A method that shows something to the player and waits for the answer (see `MethodDesc.waitsForPlayer`). */
+const waits = (method: MethodDesc): MethodDesc => ({ ...method, waitsForPlayer: true });
 /** A property that mirrors one of the engine (see `MemberDesc.engine`). */
 const prop = (target: string, type: string, writable: boolean, doc?: string): MemberDesc => ({ engine: target, type, writable, ...(doc ? { doc } : {}) });
 
@@ -195,10 +197,12 @@ export const GAME_API_DESCRIPTION: ApiDescription = {
         showText: {
           sig: '(text: string, options?: { position?: "top" | "middle" | "bottom"; speaker?: string; fullWidth?: boolean; autoClose?: boolean; typewriterEffect?: boolean }): void',
           doc: "Shows a dialogue and waits for the player to close it.",
+          waitsForPlayer: true,
         },
         showChoices: {
           sig: "(text: string, choices: { text: string; value: string | number | boolean }[]): { text: string; value: string | number | boolean } | null",
           doc: "Asks the player to pick one of 2 to 8 choices and waits. Gives the choice picked, or null when the player closes it.",
+          waitsForPlayer: true,
         },
         showNotification: { sig: '(message: string, options?: { type?: "info" | "warn" | "error"; time?: number }): void', doc: "Shows a notification." },
         changeMap: { sig: "(map: string, positions?: { x: number; y: number }): void", doc: "Moves the player to a map, at a position when given." },
@@ -226,17 +230,17 @@ export const GAME_API_DESCRIPTION: ApiDescription = {
         getHotbarCapacity: engine("player.getHotbarCapacity", "(): number", undefined, true),
         configureHotbar: engine("player.configureHotbar", "(options: { capacity?: number; autoAssignItems?: boolean; autoAssignSkills?: boolean }): void", "Changes how the hotbar of the player works."),
         placeHotbarItem: engine("player.placeHotbarItem", "(id: string): void", "Puts an item of the inventory in the first free slot of the hotbar."),
-        showCharacterSelect: engine("player.showCharacterSelect", "(actors: string[], options?: object): object | null", "Asks the player to pick one of actors of the database, and waits: what was picked, or null."),
+        showCharacterSelect: waits(engine("player.showCharacterSelect", "(actors: string[], options?: object): object | null", "Asks the player to pick one of actors of the database, and waits: what was picked, or null.")),
         showHotbar: engine("player.showHotbar", "(): void"),
         hideHotbar: engine("player.hideHotbar", "(): void"),
         refreshHotbar: engine("player.refreshHotbar", "(): void"),
-        callShop: engine("player.callShop", "(items: (string | { id: string; price?: number; name?: string; description?: string })[]): void", "Opens the shop of the game with items of the database (or with a price of their own) and waits until the player leaves it."),
+        callShop: waits(engine("player.callShop", "(items: (string | { id: string; price?: number; name?: string; description?: string })[]): void", "Opens the shop of the game with items of the database (or with a price of their own) and waits until the player leaves it.")),
         callMainMenu: engine("player.callMainMenu", "(options?: { disabled?: string[] }): void", "Opens the main menu of the game."),
-        callGameover: engine("player.callGameover", "(options?: { title?: string; subtitle?: string }): { id?: string; index?: number } | null", "Shows the game over screen and waits for the choice of the player."),
-        showInput: engine("player.showInput", '(message: string, options?: { type?: "text" | "number"; control?: "input" | "textarea"; defaultValue?: string | number; min?: number; max?: number; step?: number; maxLength?: number; placeholder?: string }): string | number | null', "Asks the player to type a text or a number, and waits. null when the player closes it."),
-        showSave: engine("player.showSave", "(): number | null", "Opens the save screen of the game and waits: the slot saved, or null."),
-        showLoad: engine("player.showLoad", "(): number | null", "Opens the load screen of the game and waits: the slot loaded, or null."),
-        showSaveLoad: engine("player.showSaveLoad", "(): number | null"),
+        callGameover: waits(engine("player.callGameover", "(options?: { title?: string; subtitle?: string }): { id?: string; index?: number } | null", "Shows the game over screen and waits for the choice of the player.")),
+        showInput: waits(engine("player.showInput", '(message: string, options?: { type?: "text" | "number"; control?: "input" | "textarea"; defaultValue?: string | number; min?: number; max?: number; step?: number; maxLength?: number; placeholder?: string }): string | number | null', "Asks the player to type a text or a number, and waits. null when the player closes it.")),
+        showSave: waits(engine("player.showSave", "(): number | null", "Opens the save screen of the game and waits: the slot saved, or null.")),
+        showLoad: waits(engine("player.showLoad", "(): number | null", "Opens the load screen of the game and waits: the slot loaded, or null.")),
+        showSaveLoad: waits(engine("player.showSaveLoad", "(): number | null")),
         changeRoom: engine("player.changeRoom", "(target: { kind: string; params?: Record<string, string | number> }): boolean", "Moves the player to a gameplay room that is not a map (a battle room, a lobby), by its kind."),
         getVariableKeys: engine("player.getVariableKeys", "(): string[]", "The names of all the variables of the player.", true),
         clearVariables: engine("player.clearVariables", "(): void", "Removes every variable of the player, the ones of other systems too."),
@@ -265,6 +269,7 @@ export const GAME_API_DESCRIPTION: ApiDescription = {
         startBattle: {
           sig: '(troopId: string, options?: { kind?: "turn" | "tactical" }): "victory" | "defeat" | "escape" | null',
           doc: 'Plays a troop of the database with the battle system of the game and waits for the end of the battle: gives "victory", "defeat" or "escape", or null when the game has no battle system for it. kind picks a turn-based or a tactical battle; without it, the game picks. battle.start and battle.end fire as for any battle.',
+          waitsForPlayer: true,
         },
         useSkill: {
           sig: "(skillId: string, options?: { target?: string }): boolean",
