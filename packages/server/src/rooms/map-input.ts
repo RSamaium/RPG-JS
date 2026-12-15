@@ -1,4 +1,4 @@
-import { Direction } from "@rpgjs/common";
+import { Direction, normalizeMoveVector } from "@rpgjs/common";
 
 export const DEFAULT_DASH_COOLDOWN_MS = 450;
 
@@ -35,13 +35,8 @@ export const normalizeServerMovementInput = (input: any): Direction | ServerVect
 } | null => {
   if (isMoveMovementInput(input)) {
     // a vector from the client is only a direction: normalized, so a diagonal is not faster than a straight move
-    const x = Number(input.vector?.x ?? 0);
-    const y = Number(input.vector?.y ?? 0);
-    const length = Math.hypot(x, y);
-    if (input.vector && Number.isFinite(length) && length > 0) {
-      return { type: "move", direction: input.direction, vector: { x: x / length, y: y / length } };
-    }
-    return input.direction;
+    const vector = normalizeMoveVector(input.vector);
+    return vector ? { type: "move", direction: input.direction, vector } : input.direction;
   }
   if (!isDashMovementInput(input)) {
     if (typeof input !== "string" && typeof input !== "number") return null;

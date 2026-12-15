@@ -88,7 +88,7 @@
   import { resolveScaledGraphicBounds, resolveScaledHitboxAnchor, scaleHitboxForGraphicDisplay, toPositiveNumber } from "./character-hitbox";
   import { inject } from "../core/inject";  
   import { Direction, Animation } from "@rpgjs/common";
-  import { combineHeldDirections } from "../services/movementInput";
+  import { combineHeldDirections, directionKeysOnTwoAxes, trackDirectionKey } from "../services/movementInput";
   import { normalizeEventComponent } from "../Game/EventComponentResolver";
   import Hit from "./effects/hit.ce";
   import PlayerComponents from "./player-components.ce";
@@ -522,13 +522,7 @@
   };
 
   // The keyboard directions held, when they are on two axes (such as up and left); else null.
-  const keyboardDirectionsOnTwoAxes = () => {
-    if (activeDirectionKeys.size < 2) return null;
-    const held = Array.from(new Set(activeDirectionKeys.values()));
-    const vertical = held.some(direction => direction === Direction.Up || direction === Direction.Down);
-    const horizontal = held.some(direction => direction === Direction.Left || direction === Direction.Right);
-    return vertical && horizontal ? held : null;
-  };
+  const keyboardDirectionsOnTwoAxes = () => directionKeysOnTwoAxes(activeDirectionKeys);
 
   // A direction sent by a control (keyboard directive, joystick, gamepad). While the keyboard holds two axes, the tick
   // sends the move (`processHeldKeyboardDiagonal`): one move per frame, never one per key.
@@ -593,9 +587,6 @@
   };
 
   const actionBind = () => getKeyboardControlBind(keyboardControls.action);
-  // The physical key: `event.key` changes with Shift (`w` then `W`), so a key released with Shift held would stay held.
-  const keyboardEventId = (event) => event.code || String(event.keyCode);
-
   // The page lost the focus: its key releases never come, so no key is held anymore.
   const releaseHeldDirectionKeys = () => {
     activeDirectionKeys.clear();
@@ -604,15 +595,9 @@
   const handleNativeActionWhileMoving = (event) => {
     const inputDirection = resolveKeyboardDirectionInput(event, keyboardControls);
     if (inputDirection) {
-      const keyId = keyboardEventId(event);
-      if (event.type === 'keydown') {
-        activeDirectionKeys.delete(keyId);
-        activeDirectionKeys.set(keyId, inputDirection);
-        resumeHeldDirectionWalkAnimation();
-      }
-      else {
-        activeDirectionKeys.delete(keyId);
-      }
+      // Keyed by the physical key (`event.code`): `event.key` changes with Shift, so the key would stay held
+      trackDirectionKey(activeDirectionKeys, event, inputDirection);
+      if (event.type === 'keydown') resumeHeldDirectionWalkAnimation();
     }
 
     if (!isCurrentPlayer()) return;

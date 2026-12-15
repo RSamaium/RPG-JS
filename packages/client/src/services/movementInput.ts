@@ -105,3 +105,47 @@ export const combineHeldDirections = (held: Direction[], pressed: Direction): Rp
   const facing = directions[directions.length - 1];
   return { type: "move", direction: facing, vector: { x: x / length, y: y / length } };
 };
+
+/**
+ * The id of a physical key, to track the keys held. It is `event.code`, not `event.key`: the key name changes with
+ * Shift (`w`, then `W`), so a key released with Shift held would stay held.
+ *
+ * @param event - The keyboard event.
+ */
+export const keyboardEventId = (event: Pick<KeyboardEvent, "code" | "keyCode">): string =>
+  event.code || String(event.keyCode);
+
+/**
+ * Tracks the direction keys held from the native `keydown` and `keyup` events, in the order they were pressed.
+ *
+ * @param keys - The keys held: the key id (`keyboardEventId`) to its direction. Updated in place.
+ * @param event - The native keyboard event.
+ * @param direction - The direction bound to the key of the event.
+ */
+export const trackDirectionKey = (
+  keys: Map<string, Direction>,
+  event: Pick<KeyboardEvent, "type" | "code" | "keyCode">,
+  direction: Direction
+): void => {
+  const id = keyboardEventId(event);
+  keys.delete(id);
+  if (event.type === "keydown") keys.set(id, direction);
+};
+
+/**
+ * The directions of the keys held, in the order they were pressed, when they are on two axes (such as up and left);
+ * else `null`.
+ *
+ * While the keys are on two axes, the client sends the move once per frame from its tick (the direction pressed last,
+ * or the diagonal with `diagonalMovement`), and the controls send none: the CanvasEngine keyboard directive sends no
+ * direction for arrow keys on two axes, but every key held for letter keys, which would alternate the moves.
+ *
+ * @param keys - The keys held, as tracked by `trackDirectionKey`.
+ */
+export const directionKeysOnTwoAxes = (keys: Map<string, Direction>): Direction[] | null => {
+  if (keys.size < 2) return null;
+  const held = Array.from(new Set(keys.values()));
+  const vertical = held.some(direction => direction === Direction.Up || direction === Direction.Down);
+  const horizontal = held.some(direction => direction === Direction.Left || direction === Direction.Right);
+  return vertical && horizontal ? held : null;
+};
