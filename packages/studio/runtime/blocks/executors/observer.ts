@@ -32,6 +32,10 @@ export interface BlockExecutionRecord {
   error?: unknown;
 }
 
+/**
+ * A function given to `observeBlockExecution`, called synchronously with each step of each block a workflow runs.
+ * What it returns is ignored; if it throws, the error is warned and the game goes on.
+ */
 export type BlockExecutionObserver = (record: BlockExecutionRecord) => void;
 
 // The runtime is bundled in more than one entry point (server, client, runtime): the observers are shared by all its copies.

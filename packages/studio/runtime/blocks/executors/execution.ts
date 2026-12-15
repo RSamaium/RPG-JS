@@ -17,16 +17,16 @@ import {
 import { notifyBlockExecution } from './observer';
 
 /**
- * Block types that handle their own children execution
- * These blocks should not have their children executed automatically
- */
-/**
  * The depth of the blocks an executor runs itself (the answers of `show_choices`, a branch of `conditional_branch`,
  * a Common Event): the depth of that executor's block, plus one. Kept on the context, which those executors pass on.
  */
 const CHILD_DEPTH = Symbol.for('rpgjs.studio.childBlockDepth');
 type WithChildDepth = { [CHILD_DEPTH]?: number };
 
+/**
+ * Block types that handle their own children execution
+ * These blocks should not have their children executed automatically
+ */
 const BLOCKS_WITH_SELF_MANAGED_CHILDREN = new Set<BlockType>([
   'conditional_branch',
   'show_choices',
@@ -118,6 +118,20 @@ export async function executeBlock<T extends BlockType>(
 }
 
 /**
+ * Gets executors from context with error handling
+ * 
+ * @param context - The execution context
+ * @returns The executors registry
+ * @throws Error if executors are not available in context
+ */
+export function getExecutorsFromContext(context: GameExecutionContext): RuntimeBlockExecutorRegistry {
+  if (!context.executors) {
+    throw new Error('Executors not available in execution context. Make sure to set context.executors when creating the context.');
+  }
+  return context.executors;
+}
+
+/**
  * Executes a sequence of blocks recursively, including their children
  * 
  * This function executes blocks in sequence and recursively processes any child blocks
@@ -127,7 +141,7 @@ export async function executeBlock<T extends BlockType>(
  * @param blocks - Array of blocks to execute
  * @param context - The execution context
  * @param executors - Registry of block executors
- * @param depth - Current nesting depth for logging
+ * @param depth - Nesting depth for logging and observers. Left out: 0 for a workflow, or one more than the block whose executor calls it.
  * 
  * @example
  * ```typescript
@@ -146,20 +160,6 @@ export async function executeBlock<T extends BlockType>(
  * await executeBlocksRecursively(blocks, gameContext, executors);
  * ```
  */
-/**
- * Gets executors from context with error handling
- * 
- * @param context - The execution context
- * @returns The executors registry
- * @throws Error if executors are not available in context
- */
-export function getExecutorsFromContext(context: GameExecutionContext): RuntimeBlockExecutorRegistry {
-  if (!context.executors) {
-    throw new Error('Executors not available in execution context. Make sure to set context.executors when creating the context.');
-  }
-  return context.executors;
-}
-
 export async function executeBlocksRecursively(
   blocks: AnyBlockInstance[],
   context: GameExecutionContext,
