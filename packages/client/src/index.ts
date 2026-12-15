@@ -12,6 +12,7 @@ export * from "./services/actionInput";
 export * from "./services/hotbar";
 export { menuGamepadControls } from "./services/gamepadControls";
 export type { HideMapObjectsOptions, MapObjectSelector, RestoreMapObjects } from "./services/mapObjectVisibility";
+export type { ControlsChange } from "./services/movementPreferences";
 export * from "./services/mapStreaming";
 export * from "./services/pointerContext";
 export * from "./services/interactions";

@@ -17,7 +17,7 @@ import type { ScriptService } from "./service";
 export function scriptHooks(service: ScriptService): RpgServer {
   const module: Partial<Record<HookScope, Record<string, (...args: unknown[]) => unknown>>> = {};
   const byHook = new Map<string, SignalBinding[]>();
-  // The signals of `background` bindings whose scripts still run, per player
+  // The signals of `background` bindings whose scripts still run, per player (not the ones that `overlap`)
   const running = new Set<string>();
   for (const binding of service.bindings) {
     const id = `${binding.scope}.${binding.hook}`;
@@ -55,6 +55,10 @@ export function scriptHooks(service: ScriptService): RpgServer {
         for (const emission of [emissions ?? []].flat()) {
           if (!binding.background) {
             await service.emit(binding.signal, emission.payload, emission.context);
+            continue;
+          }
+          if (binding.overlap) {
+            void service.emit(binding.signal, emission.payload, emission.context);
             continue;
           }
           const key = `${binding.signal}\0${emission.context.player.id}`;

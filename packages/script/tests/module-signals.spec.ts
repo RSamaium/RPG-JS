@@ -105,9 +105,17 @@ describe("the signals of the battles and of the player", () => {
     expect((await emitted(listening("player.disconnect"), "player", "onDisconnected", player))[0][0]).toBe("player.disconnect");
   });
 
+  // Issue #542: a skill used, also a heal or a buff on the map, whatever battle system runs it
+  it("emits player.skillUse with the skill, its tags and how many targets", async () => {
+    const calls = await emitted(listening("player.skillUse"), "player", "onSkillUse", player, { skillId: "heal", skill: { id: "heal" }, targets: [player] });
+    expect(calls[0][1]).toEqual({ skill: "heal", skillTags: [], targets: 1 });
+    const alone = await emitted(listening("player.skillUse"), "player", "onSkillUse", player, { skillId: "haste", skill: { id: "haste" }, targets: [] });
+    expect(alone[0][1]).toEqual({ skill: "haste", skillTags: [], targets: 0 });
+  });
+
   it("lists the new signals in the catalog", () => {
     const service = new ScriptService();
-    for (const signal of ["battle.start", "battle.command", "battle.end", "combat.hit", "player.skillChange", "player.connect", "player.disconnect"]) {
+    for (const signal of ["battle.start", "battle.command", "battle.end", "combat.hit", "player.skillChange", "player.skillUse", "player.connect", "player.disconnect"]) {
       expect(service.description.signals[signal], signal).toBeDefined();
     }
   });

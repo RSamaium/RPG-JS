@@ -202,6 +202,43 @@ export function findModules(context: RpgContext, namespace: string) {
   return modules
 }
 
+function isModuleProvider(provider: unknown): boolean {
+  return !!provider
+    && typeof provider === 'object'
+    && (provider as { meta?: Record<string, unknown> }).meta?.isModule === true
+}
+
+/**
+ * Puts the module providers made by `createModule()` before every other provider.
+ *
+ * The injector builds providers in order, and the `ModulesToken` factory of
+ * `provideServerModules()` / `provideClientModules()` collects the module
+ * providers already in the context. Without this step, a module given after
+ * `provideServerModules()` (for example `provideScripts()`) would be left out
+ * of the hooks. Module providers only hold a value, so moving them first
+ * changes nothing else. The order inside each group is kept.
+ *
+ * @title Order module providers
+ * @method orderModuleProviders
+ * @param providers - Flat list of providers, in the order the game gave them.
+ * @returns A new list with the module providers first.
+ * @example
+ * ```ts
+ * const ordered = orderModuleProviders([
+ *   provideServerModules([]),
+ *   ...createModule('Scripts', [{ server: scriptHooks }]),
+ * ])
+ * // ordered[0] is the ScriptsModuleServer provider
+ * ```
+ * @memberof Modules
+ */
+export function orderModuleProviders<T>(providers: T[]): T[] {
+  return [
+    ...providers.filter(isModuleProvider),
+    ...providers.filter((provider) => !isModuleProvider(provider)),
+  ]
+}
+
 /**
  * Create module providers from a token name and array of providers
  * Transforms objects with server/client properties into separate ModuleServer and ModuleClient providers

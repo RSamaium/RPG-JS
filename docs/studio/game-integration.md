@@ -439,6 +439,37 @@ createServer({ providers: [provideScripts(scripts), provideStudioGame({ runtimeM
 
 `scripts` only needs `install(script)` and `uninstall(id)`, so `@rpgjs/studio` does not depend on `@rpgjs/script`. For another interpreter, `installPlugins(plugins)` receives the same list.
 
+#### Blocks of events of a plugin
+
+A plugin can declare blocks of events as data, in `blocks` (by name): a `label`, a `description`, an `icon` and the `schema` of its form (a JSON Schema object). Placed in an event, the block has the type `<pluginId>_<name>` and emits the signal `<pluginId>.<name>` to the scripts, with the fields of its form:
+
+```json
+{ "pluginId": "quests", "version": 3, "scripts": [...],
+  "blocks": { "finish": { "label": "Finish a quest", "schema": { "type": "object", "properties": { "questId": { "type": "string" } } } } } }
+```
+
+```js
+// a script of the plugin: the block « Finish a quest » (quests_finish) placed after the elder says thanks
+on("quests.finish", (e) => {
+  const quest = $data.get("quests_quest", e.questId);
+  $player.gold += quest.reward;
+});
+```
+
+With `scripts` given to `provideStudioGame`, the runtime links them:
+
+- Before the scripts of the plugins are installed, the signals of their blocks are added to the `ScriptService` (`setSignals`), so a script may listen to the block of its plugin or of another one. The fields of the form describe the payload.
+- An event, a map, an item or a skill that runs the block emits the signal once, for the player who plays the workflow, with the fields of the block only, and goes on when the listeners are done.
+- A workflow without a player (the start of a map) emits nothing.
+- A plugin disabled or removed: its blocks no longer run (no executor) and their signals are gone.
+- A block whose signal is already a signal of the game (a plugin `battle` with a block `end` gives `battle.end`) emits nothing, with a warning: a plugin cannot fake a signal of the game.
+- A block whose type is a block of Studio (`show_text`...) is ignored, with a warning: a plugin never replaces a block of Studio. Only the game can, with `blockExecutors`.
+- An executor of the game (`blockExecutors`) for the same block type wins over the one of the plugin.
+
+- Two blocks with the same type (a plugin `a_b` with a block `c`, a plugin `a` with a block `b_c` both give `a_b_c`): the first one keeps it, the other is ignored with a warning.
+
+A shared runtime (`resolveStartup`) has no single project: `syncStudioPluginsToScripts(scripts, plugins)`, called by its host, sets the signals, but the runtime registers no executor for the blocks of the plugins (an event that runs one logs `No executor found`). Such a game gives them itself in `blockExecutors`, made with `studioPluginBlockExecutors(scripts, plugins)`, knowing that these executors are the same for every project of the process. A host other than `ScriptService` takes them with the optional `setSignals(signals)`, `emit(signal, payload, context)` and `setPlugins(plugins)`.
+
 ### Record saved while a player is on the map
 
 A map room reads the database of the project when a player joins the map, and the data provider keeps it in a cache. A record the Studio saves afterwards (a troop created in the editor, for example) is not in `map.database()` until the map is loaded again. A game module that cannot find the record it needs calls `refreshStudioDatabase(map)`, on the server:
@@ -556,6 +587,46 @@ unequipping.
 The runtime maps these workflows to the native item hooks. Workflow blocks run
 in order for each player, can call Common Events, and keep the normal RPGJS item
 or equipment behavior.
+
+### Observe the blocks a game runs
+
+`observeBlockExecution` tells which blocks the game runs and which ones fail, in
+every workflow: events, Common Events, items, skills and maps. A tool around the
+game, such as the journal of a test play, can listen to it:
+
+```ts
+import { observeBlockExecution } from "@rpgjs/studio/server"
+
+const stop = observeBlockExecution(({ phase, blockType, blockId, params, context, depth, error }) => {
+  if (phase === "missing") console.warn(`No executor for ${blockType} [${blockId}]`)
+  if (phase === "error") console.error(`${blockType} [${blockId}] failed for ${context.player?.id}`, error)
+  if (phase === "end" && blockType === "show_choices") {
+    console.log("chose", context.getVariable?.("lastChoice"))
+  }
+})
+
+// later
+stop()
+```
+
+| Phase | When |
+| --- | --- |
+| `start` | before the executor of the block runs |
+| `end` | after it resolved; `context` holds what the block wrote, such as `lastChoice` |
+| `error` | the executor threw; the error still stops the workflow |
+| `missing` | no executor exists for the type of the block; the block is skipped |
+
+An error is told once in a run, by the block that threw it, even when a parent block
+that runs its own children (`show_choices`, `conditional_branch`) throws it again; the
+same error thrown in another run is told again. An
+observer that throws does not stop the game: its error is caught and logged as a
+warning. Adjacent `show_cinematic` blocks play as one sequence, and each block is
+still told: when the sequence fails, each of its blocks is told as failed. `depth`
+is 0 for the blocks of the workflow, and one more for the children of a block and
+for the blocks a block runs itself: the answer chosen in `show_choices`, a branch of
+`conditional_branch`, the blocks of a Common Event, or the blocks a custom executor
+runs with `executeBlocksRecursively` (from `@rpgjs/studio/runtime`, where
+`observeBlockExecution` is exported too).
 
 The same Studio enemy definition can be placed on a map more than once. The
 runtime keeps the first placement's legacy id and assigns deterministic ids

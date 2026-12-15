@@ -93,6 +93,7 @@ const FreeSkill = {
 let player: RpgPlayer;
 let fixture: TestingFixture;
 const onSkillChangeSpy = vi.fn();
+const onSkillUseSpy = vi.fn();
 
 // Define server module with skills in database
 const serverModule = defineModule({
@@ -115,6 +116,7 @@ const serverModule = defineModule({
       await player.changeMap("test-map", { x: 100, y: 100 });
     },
     onSkillChange: onSkillChangeSpy,
+    onSkillUse: onSkillUseSpy,
   },
 });
 
@@ -125,6 +127,7 @@ const clientModule = defineModule({
 
 beforeEach(async () => {
   onSkillChangeSpy.mockClear();
+  onSkillUseSpy.mockClear();
   const myModule = createModule("TestModule", [
     {
       server: serverModule,
@@ -769,5 +772,67 @@ describe("Skill Management - Skill use handlers", () => {
     } finally {
       unregister();
     }
+  });
+});
+
+// Issue #542: a listener (a journal, a plugin) hears every skill the player uses, also a heal or a buff used on the map.
+describe("Skill Management - onSkillUse hook", () => {
+  const uses = () => onSkillUseSpy.mock.calls.map(([who, payload]) => ({ who, ...payload }));
+
+  test("is called once when a skill is used, with its id, its data and its targets", async () => {
+    player.learnSkill("fire");
+    const target = { applyStates: vi.fn(), applyDamage: vi.fn() } as unknown as RpgPlayer;
+    player.useSkill("fire", target);
+
+    await vi.waitFor(() => expect(onSkillUseSpy).toHaveBeenCalledTimes(1));
+    const [use] = uses();
+    expect(use.who).toBe(player);
+    expect(use.skillId).toBe("fire");
+    expect(use.skill).toMatchObject({ id: "fire" });
+    expect(use.targets).toHaveLength(1);
+    expect(use.targets[0]).toBe(target);
+  });
+
+  test("gives no target as an empty list, for a skill used on the map", async () => {
+    player.learnSkill("free-skill");
+    player.useSkill("free-skill");
+
+    await vi.waitFor(() => expect(onSkillUseSpy).toHaveBeenCalledTimes(1));
+    expect(uses()[0].skillId).toBe("free-skill");
+    expect(uses()[0].targets).toEqual([]);
+  });
+
+  test("is not called for a use that is refused", async () => {
+    player.learnSkill("ultimate");
+    player.learnSkill("always-fail");
+    player.sp = 10;
+    expect(() => player.useSkill("ultimate")).toThrow();
+    expect(() => player.useSkill("always-fail")).toThrow();
+    expect(() => player.useSkill("fire")).toThrow();
+
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onSkillUseSpy).not.toHaveBeenCalled();
+  });
+
+  test("is called once when a battle system runs the skill, also when it falls back to the native rule", async () => {
+    player.learnSkill("fire");
+    const handled = registerSkillUseHandler((_player, skillId) => (skillId === "fire" ? ({ id: "fire", handled: true } as any) : undefined));
+    try {
+      player.useSkill("fire");
+    } finally {
+      handled();
+    }
+    const fallback = registerSkillUseHandler((who, skillId, target) => who.useSkill(skillId, target));
+    try {
+      player.useSkill("fire");
+    } finally {
+      fallback();
+    }
+
+    await vi.waitFor(() => expect(onSkillUseSpy).toHaveBeenCalledTimes(2));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    expect(onSkillUseSpy).toHaveBeenCalledTimes(2);
+    expect(uses().map((use) => use.skillId)).toEqual(["fire", "fire"]);
+    expect(uses()[0].skill).toMatchObject({ handled: true });
   });
 });

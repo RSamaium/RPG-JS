@@ -317,6 +317,31 @@ const player: RpgPlayerHooks = {
 }
 ```
 
+### onSkillUse
+
+**Description:** Called after a player uses a skill with success: `player.useSkill`, a hotbar slot, a heal or a buff on the map, and with Action Battle its skill key, hotbar and action bar. It runs whatever resolves the skill, the native rule or a battle system registered with `registerSkillUseHandler` or calling `notifySkillUse` (such as Action Battle), once per use and after the `onUse` hook of the skill. A use that is refused (not learned, not enough SP, silence, a missed hit rate, a cooldown) calls nothing.
+
+The turn-based battles (`@rpgjs/turn-battle`) and the tactical battles (`@rpgjs/tactical-rpg`) resolve their skills with their own rules: they do not call `onSkillUse`.
+
+**Parameters:**
+- `player: RpgPlayer` - The player who used the skill
+- `payload.skillId: string` - Skill identifier
+- `payload.skill` - The used skill data, as `useSkill` returns it
+- `payload.targets: RpgPlayer[]` - The targets of the use: the ones given to `useSkill`, or the ones the battle system picked (Action Battle aims at the nearest enemy when none is given). Empty for a skill used without a target
+
+**Example:**
+```ts
+const player: RpgPlayerHooks = {
+    onSkillUse(player, { skillId, targets }) {
+        console.log(`${player.name()} used ${skillId} on ${targets.length} target(s)`)
+    }
+}
+```
+
+Scripts of `@rpgjs/script` hear the same use with the `player.skillUse` signal.
+
+A battle system that uses a skill outside `player.useSkill` (a button of its own interface) tells it with `notifySkillUse(player, skillId, skill, target?)` from `@rpgjs/server`. Inside `player.useSkill` it does not call the hook again, so a use is never told twice: it only gives `useSkill` the target the battle system picked.
+
 ### onDead
 
 **Description:** Called when a player's HP drops to 0

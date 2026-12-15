@@ -9,11 +9,13 @@ The `@rpgjs/testing` package provides utilities to test your RPGJS modules and g
 
 ## Installation
 
-The `@rpgjs/testing` package is already included in RPGJS projects. If you need to install it separately:
+The `@rpgjs/testing` package is not a dependency of `@rpgjs/server` or `@rpgjs/client`: install it in your project as a development dependency, with the same version as your other `@rpgjs/*` packages:
 
 ```bash
-npm install @rpgjs/testing 
+npm install --save-dev @rpgjs/testing
 ```
+
+It also needs `vitest` (`npm install --save-dev vitest`).
 
 ## Setup
 

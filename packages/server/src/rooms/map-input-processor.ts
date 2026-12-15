@@ -3,6 +3,7 @@ import type { RpgPlayer } from "../Player/Player";
 import {
   DEFAULT_DASH_COOLDOWN_MS,
   isDashMovementInput,
+  isVectorMoveInput,
   normalizeServerMovementInput,
   vectorToDirection,
 } from "./map-input";
@@ -20,7 +21,7 @@ export interface MapInputProcessorHost {
   getPlayers(): RpgPlayer[];
   getTick(): number;
   getBodyPosition(playerId: string): { x: number; y: number } | undefined;
-  movePlayer(player: RpgPlayer, direction: Direction): Promise<void>;
+  movePlayer(player: RpgPlayer, direction: Direction, vector?: { x: number; y: number }): Promise<void>;
   dashBody(player: RpgPlayer, input: DashInput): void;
   stopMovement(player: RpgPlayer): void;
 }
@@ -200,6 +201,8 @@ export class MapInputProcessor {
             this.host.dashBody(player, movementInput);
             idleHoldMs = movementInput.duration ?? 0;
           }
+        } else if (isVectorMoveInput(movementInput)) {
+          await this.host.movePlayer(player, movementInput.direction, movementInput.vector);
         } else {
           await this.host.movePlayer(player, movementInput);
         }

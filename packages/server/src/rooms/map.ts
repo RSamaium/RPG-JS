@@ -290,7 +290,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
     getPlayers: () => this.getPlayers(),
     getTick: () => this.getTick(),
     getBodyPosition: (playerId) => this.getBodyPosition(playerId, "top-left"),
-    movePlayer: (player, direction) => this.movePlayer(player, direction),
+    movePlayer: (player, direction, vector) => this.movePlayer(player, direction, vector),
     dashBody: (player, input) => (this as any).dashBody(player, input),
     stopMovement: (player) => (this as any).stopMovement(player),
   });

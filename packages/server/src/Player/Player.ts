@@ -642,6 +642,19 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
             this.touchSide = false
         }
 
+        // The character goes towards an edge when it faces it, or when the move does: a diagonal (up and left) faces
+        // one way but reaches both the top and the left edges.
+        const heads = (edge: Direction) => {
+            if (direction == edge) return true
+            switch (edge) {
+                case Direction.Left: return nextPosition.x < currentX
+                case Direction.Right: return nextPosition.x > currentX
+                case Direction.Up: return nextPosition.y < currentY
+                case Direction.Down: return nextPosition.y > currentY
+            }
+            return false
+        }
+
         const changeMap = async (
             adjacent: Direction,
             to: (nextMapInfo: WorldMapInfo) => { x: number; y: number; z?: number }
@@ -669,25 +682,25 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
             return changed
         }
 
-        if (nextPosition.x < marginLeftRight && direction == Direction.Left) {
+        if (nextPosition.x < marginLeftRight && heads(Direction.Left)) {
             ret = await changeMap(Direction.Left, nextMapInfo => ({
                 x: (nextMapInfo.width) - this.hitbox().w - marginLeftRight,
                 y: map.worldY - nextMapInfo.worldY + nextPosition.y
             }))
         }
-        else if (nextPosition.x > map.widthPx - this.hitbox().w - marginLeftRight && direction == Direction.Right) {
+        else if (nextPosition.x > map.widthPx - this.hitbox().w - marginLeftRight && heads(Direction.Right)) {
             ret = await changeMap(Direction.Right, nextMapInfo => ({
                 x: marginLeftRight,
                 y: map.worldY - nextMapInfo.worldY + nextPosition.y
             }))
         }
-        else if (nextPosition.y < marginTopDown && direction == Direction.Up) {
+        else if (nextPosition.y < marginTopDown && heads(Direction.Up)) {
             ret = await changeMap(Direction.Up, nextMapInfo => ({
                 x: map.worldX - nextMapInfo.worldX + nextPosition.x,
                 y: (nextMapInfo.height) - this.hitbox().h - marginTopDown,
             }))
         }
-        else if (nextPosition.y > map.heightPx - this.hitbox().h - marginTopDown && direction == Direction.Down) {
+        else if (nextPosition.y > map.heightPx - this.hitbox().h - marginTopDown && heads(Direction.Down)) {
             ret = await changeMap(Direction.Down, nextMapInfo => ({
                 x: map.worldX - nextMapInfo.worldX + nextPosition.x,
                 y: marginTopDown,

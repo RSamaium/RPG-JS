@@ -238,7 +238,7 @@ export async function executeBlock<T extends BlockType>(
  * @param blocks - Array of blocks to execute
  * @param context - The execution context
  * @param executors - Registry of block executors (defaults to defaultExecutors)
- * @param depth - Current nesting depth for logging
+ * @param depth - Nesting depth for logging and observers. Left out: 0 for a workflow, or one more than the block whose executor calls it.
  * 
  * @example
  * ```typescript
@@ -261,7 +261,8 @@ export async function executeBlocksRecursively(
   blocks: AnyBlockInstance[],
   context: GameExecutionContext,
   executors: RuntimeBlockExecutorRegistry = defaultExecutors as unknown as RuntimeBlockExecutorRegistry,
-  depth: number = 0
+  // left out: 0 for a workflow, one more than its block for the blocks an executor runs itself
+  depth?: number
 ): Promise<void> {
   try {
     await executeBlocksRecursivelyCore(blocks, context, executors, depth);
@@ -270,6 +271,9 @@ export async function executeBlocksRecursively(
     if (!isEventEnded(error)) throw error;
   }
 }
+
+export { observeBlockExecution } from './executors/observer';
+export type { BlockExecutionObserver, BlockExecutionPhase, BlockExecutionRecord } from './executors/observer';
 
 // Re-export types for convenience
 export type {

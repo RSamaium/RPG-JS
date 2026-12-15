@@ -73,6 +73,7 @@ import {
   DEFAULT_DASH_COOLDOWN_MS,
   DEFAULT_DASH_DURATION_MS,
   isDashInput,
+  isMoveInput,
   normalizeDashInput,
   resolveMoveDirection,
   vectorToDirection,
@@ -2527,7 +2528,9 @@ export class RpgClientEngine<T = any> {
     const direction = resolveMoveDirection(input);
     if (!direction) return false;
     player.changeDirection(direction);
-    return Boolean((this.sceneMap as any).moveBody?.(player, direction));
+    // a diagonal (`diagonalMovement`): the same vector as the server, the facing stays `direction`
+    const vector = isMoveInput(input) ? input.vector : undefined;
+    return Boolean((this.sceneMap as any).moveBody?.(player, direction, vector));
   }
 
   private getLocalPlayerState(): PredictionState<Direction> {
