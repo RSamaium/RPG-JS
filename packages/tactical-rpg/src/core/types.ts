@@ -151,6 +151,8 @@ export interface EncounterMeta {
   chapter?: string;
   objective?: string;
   intro?: string;
+  /** Music of the battle (`bgm` of `startTacticalBattle`), played over the music of the map until the HUD closes. */
+  bgm?: string;
 }
 
 /** A player of the battle (coop: several). */

@@ -196,6 +196,10 @@ export interface StartBattleParams {
    * system played the troop or told how it ended.
    */
   outcomeVariableId?: string;
+  /** Background of this battle (a `battle-background` media id), given to the battle system. Not on `start_tactical_battle`. */
+  background?: string;
+  /** Music of this battle (a music id), given to the battle system. */
+  bgm?: string;
   /**
    * The blocks to run after the battle, by outcome, in the order of `BATTLE_BRANCHES`: victory, defeat, escape (an
    * abandoned tactical battle runs the escape branch). A defeat with an empty branch and no `outcomeVariableId` ends the game.

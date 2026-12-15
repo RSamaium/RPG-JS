@@ -183,6 +183,16 @@ The blocks **Start Battle**, **Start Turn-Based Battle** and **Start Tactical Ba
 - A block with blocks in its defeat branch, or with an outcome variable, says what follows a defeat: the hero stays in the game, even when the battle brought them to 0 HP (the game over of `onDead` is not shown). They keep the HP the battle left; recover them in the branch (Recover All, Change HP) if needed.
 - Otherwise a defeat ends the game, as the death of the hero does: `onDead` of the game runs (in the Studio, the game over screen with its Title and Load choices), once, and the event ends there: the blocks after the battle do not run. A victory or an escape with nothing in its branch goes on with the event.
 - Nothing runs when no battle system told the outcome.
+- **Battle Background** and **Battle Music** (optional; Start Tactical Battle has only the music) set the scenery of this battle. The hook receives them after the troop, `{ background?, bgm? }`, only when the block sets one:
+
+```ts
+studioBattle: {
+  start: (player: RpgPlayer, troop: string, scenery?: { background?: string; bgm?: string }) =>
+    startTurnBattle(player, troop, { background: scenery?.background, bgm: scenery?.bgm }),
+},
+```
+
+`startTurnBattle` uses its `background` and `bgm` only when the troop has none (`troop.background` and `troop.bgm` win). A battle system that wants the block to win over the troop applies the scenery itself.
 
 ## The result
 
