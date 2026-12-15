@@ -1,5 +1,13 @@
 # @rpgjs/script
 
+## 5.4.0
+
+### Minor Changes
+
+- 05c32c2: Add two hooks for player actions that could not be heard. `onSkillUse(player, { skillId, skill, targets })` of the player is called once per skill used with success, by the native rule or by a battle system (`registerSkillUseHandler`, or `notifySkillUse` for a use outside `player.useSkill`, such as the skill key, hotbar and action bar of Action Battle), and scripts hear it with the `player.skillUse` signal. `targets` lists the targets the battle system aimed at, also when `useSkill` was called without one. Turn-based and tactical battles resolve skills with their own rules and do not call it. `onControlsChange(engine, { action, keys, previous })` of the client is called when the player changes a control in the options menu.
+- 1fcafb2: Link the blocks of events of the plugins of a Studio project to the scripts. `ScriptService.setSignals(signals)` sets the signals added while the game runs (the ones of the game and of the constructor stay). `StudioPlugin` gets `blocks`; with `scripts` given to `provideStudioGame`, the signal `<pluginId>.<name>` of each block is added before the scripts of the plugins are installed, and a workflow that runs the block (type `<pluginId>_<name>`) emits it for its player with the fields of the form. A disabled plugin's blocks no longer run. New exports: `studioPluginBlockType`, `studioPluginBlockSignal`, `studioPluginBlockSignals`, `studioPluginBlockExecutors`. `setSignals` returns the names it accepted: a block whose signal is a signal of the game emits nothing, and a block of a plugin never replaces a block type of Studio. Two blocks with the same type: the first one keeps it, with a warning.
+- 7b95421: A listener of `player.connect` no longer keeps the player off the game. The game no longer waits for the listeners of `player.connect`, and a call that waits for the player (`showText`, `showChoices`, `callShop`, `startBattle`…) is refused in the listeners of `player.connect` and `player.disconnect`: `checkScript` names `player.joinMap` instead, and a call made through a function of the script fails at once, reported with the script and the signal. A signal says it with `playerCannotAnswer` in its description, and a method with `waitsForPlayer`. A player who connects again runs the listeners of `player.connect` again, even while a listener of the last connection still waits: a signal binding may now `overlap`.
+
 ## 5.3.1
 
 ### Patch Changes

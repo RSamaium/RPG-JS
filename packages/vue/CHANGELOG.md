@@ -1,5 +1,15 @@
 # @rpgjs/vue
 
+## 5.0.8
+
+### Patch Changes
+
+- Updated dependencies [05c32c2]
+- Updated dependencies [bdca211]
+- Updated dependencies [1f537d7]
+  - @rpgjs/client@5.6.0
+  - @rpgjs/common@5.4.0
+
 ## 5.0.7
 
 ### Patch Changes

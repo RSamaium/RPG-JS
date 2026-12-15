@@ -1,5 +1,19 @@
 # @rpgjs/common
 
+## 5.4.0
+
+### Minor Changes
+
+- bdca211: Add the `diagonalMovement` option of `provideClientGlobalConfig()`: with two direction keys held (or a diagonal of the joystick or the gamepad), the player moves diagonally, at the speed of a straight move, and faces the direction pressed last, so 4-direction spritesheets work unchanged. A move input can now carry a `vector`; the server normalizes it and applies the same move as the client prediction.
+
+  Fix: with two direction keys held on two axes (such as up and left), the player stopped, because the keyboard directive sends no direction for that case. Without the option, the player now moves toward the key pressed last.
+
+  In a world of maps, a diagonal move now crosses the edge it reaches (`player.autoChangeMap` follows the move, not only the facing). A direction key released while Shift is held no longer stays held.
+
+### Patch Changes
+
+- 1f537d7: Modules made with `createModule()` (such as `provideScripts()`) now reach the hooks of the game wherever they sit in `providers`. Given after `provideServerModules()`, they were left out of the lobby, so `player.connect` scripts never ran in MMORPG mode.
+
 ## 5.3.2
 
 ### Patch Changes
