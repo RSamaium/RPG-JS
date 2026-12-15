@@ -2047,6 +2047,7 @@
       "normalizeAngle",
       "normalizeLightingState",
       "normalizeLootOptions",
+      "normalizeMoveVector",
       "normalizeScale",
       "normalizeTimeCalendar",
       "normalizeTimeInput",
