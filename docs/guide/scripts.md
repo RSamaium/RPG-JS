@@ -37,7 +37,7 @@ export default createServer({
 })
 ```
 
-`provideScripts` is a module: it adds to the modules of the game, it does not replace `provideServerModules`.
+`provideScripts` is a module: it adds to the modules of the game, it does not replace `provideServerModules`, and it can come before or after it in `providers`.
 
 ```ts
 // scripts/chest.ts: a script is text, so it can live in a plain module

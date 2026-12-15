@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
-import { defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
+import { createModule, defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
 import {
   clearInject as clearServerInject,
   createServer,
@@ -45,7 +45,7 @@ import {
   tacticalUnit,
 } from "../../tactical-rpg/src/server";
 import { provideTacticalClient } from "../../tactical-rpg/src/client";
-import { scriptHooks, ScriptService } from "../../script/src/server";
+import { provideScripts, scriptHooks, ScriptService } from "../../script/src/server";
 
 /**
  * End-to-end MMORPG harness: a real Node HTTP/WebSocket server hosting the
@@ -89,12 +89,14 @@ async function startClient(
   host: string,
   clientModule: RpgClient = {},
   providers: unknown[] = [provideTestingLoadMap()],
+  providersAfterModules: unknown[] = [],
 ): Promise<RpgClientEngine> {
   await startGame({
     providers: [
       provideClientGlobalConfig({ bootstrapCanvasOptions: { enableLayout: false } }),
       ...providers,
       provideClientModules([clientModule]),
+      ...providersAfterModules,
       ...provideMmorpg({
         host,
         connectionIdScope: "ephemeral",
@@ -189,6 +191,53 @@ describe("MMORPG end-to-end", () => {
     expect((engine as any).webSocket.getCurrentRoom()).toBe("map-map1");
     expect(currentPlayer.x()).toBe(100);
     expect(currentPlayer.y()).toBe(100);
+  });
+
+  test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {
+    // The order of docs/guide/scripts.md: the lobby must see the Scripts module even though it is given last.
+    const logs: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer, [
+      provideScripts({
+        scripts: [{ id: "welcome", source: `on("player.connect", () => { log("connected"); });` }],
+        onLog: (entry) => logs.push(`${entry.script}:${entry.message}`),
+      }),
+    ]);
+
+    const engine = await startClient(server.host);
+    await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    await waitFor(() => logs.includes("welcome:connected"), "the player.connect script");
+    expect(logs).toEqual(["welcome:connected"]);
+  });
+
+  test("runs the hooks of a client module given after provideClientModules", async () => {
+    const clientCalls: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer);
+
+    await startClient(server.host, {}, [provideTestingLoadMap()], createModule("LateClient", [{
+      client: {
+        engine: {
+          onConnected() {
+            clientCalls.push("late:onConnected");
+          },
+        },
+      },
+    }]));
+
+    await waitFor(() => clientCalls.includes("late:onConnected"), "the hook of the late client module");
   });
 
   test("runs client engine and scene hooks in MMORPG mode", async () => {

@@ -1,5 +1,5 @@
 import { Context, inject, injector, type Providers } from "@signe/di";
-import type { RpgContext, RpgProviders } from "@rpgjs/common";
+import { orderModuleProviders, type RpgContext, type RpgProviders } from "@rpgjs/common";
 import { RpgClientEngine } from "../RpgClientEngine";
 import { setInject } from "./inject";
 import {
@@ -20,7 +20,10 @@ export async function startGame(options: SetupOptions): Promise<RpgContext> {
   const sceneRegistry = new RpgClientSceneRegistry(
     collectProvidedClientScenes(options.providers),
   );
-  const providers = (options.providers as unknown[]).flat(Infinity) as Providers;
+  // Module providers go first, so `ModulesToken` sees them whatever their place in the list.
+  const providers = orderModuleProviders(
+    (options.providers as unknown[]).flat(Infinity),
+  ) as Providers;
   await injector(context, [
     { provide: RpgClientSceneRegistry, useValue: sceneRegistry },
     ...providers,

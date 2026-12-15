@@ -2052,6 +2052,7 @@
       "normalizeTimeOptions",
       "normalizeTimeWeather",
       "normalizeTimeWeatherTable",
+      "orderModuleProviders",
       "pointInCircle",
       "preciseNow",
       "projectPointOnLineSegment",
