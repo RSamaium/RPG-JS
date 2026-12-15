@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createModule, defineModule } from "@rpgjs/common";
 import type { RpgClient } from "@rpgjs/client";
 import type { RpgPlayer, RpgServer } from "@rpgjs/server";
@@ -46,7 +46,18 @@ describe("a call that waits for the player, in a listener of a signal where the 
 
 describe("the hooks of the connection, with a real player of RPGJS", () => {
   let fixture: TestingFixture | undefined;
+  // The timers of the `wait(30)` still pending at the end of a test: cleared with the fixture, so that no listener resumes later
+  const pendingWaits: ReturnType<typeof setTimeout>[] = [];
+  beforeEach(() => {
+    const realSetTimeout = globalThis.setTimeout;
+    vi.spyOn(globalThis, "setTimeout").mockImplementation(((handler: () => void, ms?: number, ...args: unknown[]) => {
+      const timer = realSetTimeout(handler, ms, ...args);
+      if ((ms ?? 0) >= 30_000) pendingWaits.push(timer);
+      return timer;
+    }) as typeof setTimeout);
+  });
   afterEach(async () => {
+    for (const timer of pendingWaits.splice(0)) clearTimeout(timer);
     await fixture?.clear();
     fixture = undefined;
     vi.restoreAllMocks();
