@@ -91,6 +91,7 @@ scripts while the game runs, and give `signals` to add the signals of a plugin: 
 | `player.itemEquip` | `onItemEquip` | `item`, `quantity`, `itemTags`, `equipped` |
 | `player.goldChange` | `onGoldChange` | `gold`, `delta` |
 | `player.skillChange` | `onSkillChange` of the player | `action` (`learn`, `forget`), `skill`, `skillTags` |
+| `player.skillUse` | `onSkillUse` of the player: a skill used with success, on the map or with Action Battle (not in turn-based or tactical battles) | `skill`, `skillTags`, `targets` (how many) |
 | `player.connect` | `onConnected` of the player, before its first map. The game does not wait for it; a call that waits for the player (`showText`, `showChoices`…) is refused: greet in `player.joinMap` | |
 | `player.disconnect` | `onDisconnected` of the player. The game waits for it (what it writes is kept); a call that waits for the player is refused | |
 | `battle.start` | `onStart` of the `battle` scope (a turn-based battle) | `troop`, `enemies` (tags) |

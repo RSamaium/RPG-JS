@@ -28,6 +28,7 @@ import {
   startGame,
   type RpgClient,
 } from "../../client/src";
+import { movementPreferences } from "../../client/src/services/movementPreferences";
 import { provideTestingLoadMap } from "../../testing/src";
 import {
   isInTurnBattle,
@@ -296,6 +297,58 @@ describe("MMORPG end-to-end", () => {
     expect(player.x()).toBeGreaterThan(startX);
     expect(player.direction()).toBe(Direction.Right);
     await waitFor(() => moves > 0, "onMove");
+  });
+
+  // RSamaium/RPG-JS#542: a skill used from a client action and a control changed on the client are heard once.
+  test("runs onSkillUse for a skill used from a client action, and onControlsChange on the client", async () => {
+    const skillUses: string[] = [];
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      database: {
+        heal: { id: "heal", name: "Heal", spCost: 0, hitRate: 1, _type: "skill" },
+      },
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+        onJoinMap(player) {
+          player.learnSkill("heal");
+        },
+        onInput(player, input) {
+          if (input.action !== "cast") return;
+          try {
+            player.useSkill(String((input.data as any)?.id));
+          } catch {
+            // A refused use (a skill not learned) tells nothing.
+          }
+        },
+        onSkillUse(_player, { skillId, targets }) {
+          skillUses.push(`${skillId}:${targets.length}`);
+        },
+      },
+    }) as RpgServer);
+
+    const controls: string[] = [];
+    const engine = await startClient(server.host, {
+      engine: {
+        onControlsChange(_engine, { action, keys, previous }) {
+          controls.push(`${action}:${previous.join(",")}->${keys.join(",")}`);
+        },
+      },
+    });
+    await waitFor(() => joinedPlayer("map-map1"), "the server player");
+    await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+
+    engine.processAction("cast", { id: "unknown" });
+    engine.processAction("cast", { id: "heal" });
+    await waitFor(() => skillUses.length > 0, "onSkillUse");
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(skillUses).toEqual(["heal:0"]);
+
+    const preferences = movementPreferences(engine as any);
+    expect(preferences.assign("left", "q")).toBe(true);
+    await waitFor(() => controls.length > 0, "onControlsChange");
+    expect(controls).toEqual([expect.stringMatching(/^left:.*->q$/)]);
   });
 
   test("changes map between two map rooms", async () => {

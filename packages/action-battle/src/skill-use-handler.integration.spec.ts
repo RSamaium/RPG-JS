@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { testing, type TestingFixture } from "@rpgjs/testing";
 import { createModule, defineModule } from "@rpgjs/common";
 import type { RpgEvent, RpgPlayer } from "@rpgjs/server";
-import { createActionBattleServer } from "./server";
+import { ACTION_BATTLE_HOTBAR_USE, ACTION_BATTLE_SKILL_USE, ACTION_BATTLE_ACTION_BAR_GUI_ID, createActionBattleServer, openActionBattleActionBar } from "./server";
 import { createActionEnemy } from "./enemies/factory";
 
 // A skill whose action is a projectile: Action Battle owns how it is used.
@@ -23,17 +23,31 @@ const Fireball = {
 // A skill without action keeps the native rule of `player.useSkill`.
 const Focus = { id: "focus", name: "Focus", spCost: 1, hitRate: 1, _type: "skill" as const };
 
+// A skill with a cooldown: a second use right after the first is refused.
+const Slash = {
+  ...Fireball,
+  id: "slash",
+  name: "Slash",
+  spCost: 1,
+  action: { ...Fireball.action, cooldownMs: 10_000 },
+};
+
 let fixture: TestingFixture;
 let player: RpgPlayer;
+let skillUses: Array<{ skillId: string; targets: number }> = [];
 const battle = createActionBattleServer();
 
 beforeEach(async () => {
+  skillUses = [];
   const server = defineModule({
-    database: async () => ({ fireball: Fireball, focus: Focus }),
+    database: async () => ({ fireball: Fireball, focus: Focus, slash: Slash }),
     maps: [{ id: "skill-map", file: "", width: 640, height: 480 }],
     player: {
       async onConnected(p: RpgPlayer) {
         await p.changeMap("skill-map", { x: 100, y: 100 });
+      },
+      onSkillUse(_p: RpgPlayer, payload: { skillId: string; targets: unknown[] }) {
+        skillUses.push({ skillId: payload.skillId, targets: payload.targets.length });
       },
     },
   });
@@ -176,3 +190,77 @@ describe("player.useSkill with Action Battle", () => {
     expect(player.sp).toBe(9);
   });
 });
+
+// RSamaium/RPG-JS#542: `onSkillUse` hears every skill used with success, whatever starts it.
+describe("onSkillUse with Action Battle", () => {
+  const input = (action: string, data: Record<string, unknown>) =>
+    (player as any).execMethod("onInput", [{ action, data }]);
+
+  beforeEach(() => {
+    player.initializeDefaultStats();
+    player.learnSkill("fireball");
+    player.sp = 50;
+  });
+
+  test("player.useSkill tells it once", async () => {
+    const slime = await spawnSlime();
+    player.useSkill("fireball", slime);
+    expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
+  });
+
+  test("the skill key tells it once, with the target it aimed at", async () => {
+    // The skill key aims at the enemy the player faces, close enough for the soft targeting.
+    await spawnSlime("slime", 180, 100);
+    player.changeDirection("right" as any);
+    await input(ACTION_BATTLE_SKILL_USE, { id: "fireball" });
+    expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
+  });
+
+  test("player.useSkill without a target tells the target Action Battle picked", async () => {
+    await spawnSlime();
+    player.useSkill("fireball");
+    expect(skillUses).toEqual([{ skillId: "fireball", targets: 1 }]);
+  });
+
+  test("a hotbar slot tells it once", async () => {
+    await spawnSlime();
+    player.assignHotbarSlot(0, { type: "skill", id: "fireball" });
+    await input(ACTION_BATTLE_HOTBAR_USE, { slot: 0 });
+    expect(skillUses.map((use) => use.skillId)).toEqual(["fireball"]);
+  });
+
+  test("the action bar tells it once", async () => {
+    await spawnSlime();
+    // The test client has no component for the bar: it is not shown, only listened to.
+    const gui = (player as any).gui(ACTION_BATTLE_ACTION_BAR_GUI_ID);
+    vi.spyOn(gui, "open").mockImplementation(() => undefined);
+    vi.spyOn(gui, "update").mockImplementation(() => undefined);
+    openActionBattleActionBar(player);
+    await gui.emit("useSkill", { id: "fireball" });
+    expect(skillUses.map((use) => use.skillId)).toEqual(["fireball"]);
+  });
+
+  test("a refused use tells nothing", async () => {
+    await spawnSlime();
+    player.sp = 0;
+    await input(ACTION_BATTLE_SKILL_USE, { id: "fireball" });
+    expect(() => player.useSkill("fireball")).toThrow();
+    expect(skillUses).toEqual([]);
+  });
+
+  test("a use refused by a cooldown tells nothing", async () => {
+    await spawnSlime();
+    player.learnSkill("slash");
+    await input(ACTION_BATTLE_SKILL_USE, { id: "slash" });
+    await input(ACTION_BATTLE_SKILL_USE, { id: "slash" });
+    expect(() => player.useSkill("slash")).toThrow();
+    expect(skillUses.map((use) => use.skillId)).toEqual(["slash"]);
+  });
+
+  test("a skill without action, by the skill key, tells it once", async () => {
+    player.learnSkill("focus");
+    await input(ACTION_BATTLE_SKILL_USE, { id: "focus" });
+    expect(skillUses.map((use) => use.skillId)).toEqual(["focus"]);
+  });
+});
+

@@ -62,3 +62,42 @@ describe("movement preferences", () => {
     expect(() => prefs.reset()).not.toThrow();
   });
 });
+
+// Issue #542: a listener (the journal of a test play) hears a control the player changed in the options menu.
+describe("onControlsChange", () => {
+  const hooksSpy = () => {
+    const calls: unknown[][] = [];
+    return { calls, hooks: { callHooks: (...args: unknown[]) => { calls.push(args); return { subscribe: () => undefined }; } } };
+  };
+
+  it("tells a key assigned once, with the keys before and after, and nothing for a refused key", () => {
+    const changes: unknown[] = [];
+    const prefs = createMovementPreferences(defaults(), "controls-change", memory(), undefined, (change) => changes.push(change));
+    expect(prefs.assign("left", "q")).toBe(true);
+    expect(prefs.assign("right", "q")).toBe(false);
+    expect(changes).toEqual([{ action: "left", keys: ["q"], previous: ["left"] }]);
+  });
+
+  it("tells each control that reset brings back, and nothing for the preferences restored at start", () => {
+    const storage = memory();
+    const first = createMovementPreferences(defaults(), "controls-reset", storage);
+    first.assign("up", "i");
+    first.assign("action", "e");
+    const changes: unknown[] = [];
+    const restored = createMovementPreferences(defaults(), "controls-reset", storage, undefined, (change) => changes.push(change));
+    expect(restored.bindings()).toMatchObject({ up: "i", action: "e" });
+    expect(changes).toEqual([]);
+    restored.reset();
+    expect(changes).toEqual([
+      { action: "up", keys: ["up", "w"], previous: ["i"] },
+      { action: "action", keys: ["space"], previous: ["e"] },
+    ]);
+  });
+
+  it("calls the client hook client-engine-onControlsChange with the engine", () => {
+    const { calls, hooks } = hooksSpy();
+    const engine = { globalConfig: { keyboardControls: defaults(), projectId: "controls-hook-test" }, hooks };
+    movementPreferences(engine as any).assign("down", "k");
+    expect(calls).toEqual([["client-engine-onControlsChange", engine, { action: "down", keys: ["k"], previous: ["down"] }]]);
+  });
+});

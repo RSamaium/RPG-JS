@@ -27,6 +27,16 @@ export interface SkillChangePayload extends SkillChangeOptions {
   skillId: string;
 }
 
+/** What `onSkillUse` receives: a skill the player used with success. */
+export interface SkillUsePayload {
+  /** Id of the skill in the database. */
+  skillId: string;
+  /** The used skill data, as `useSkill` returns it. */
+  skill: SkillData;
+  /** The targets of the use, as a list: the ones given to `useSkill`, or the ones a battle system picked (told with `notifySkillUse`). Empty when the skill was used without a target. */
+  targets: RpgPlayer[];
+}
+
 /**
  * Runs `player.useSkill` in place of the native rule: a battle system (such as
  * Action Battle) uses the skill with its own rules (projectiles, damage
@@ -43,6 +53,8 @@ export type SkillUseHandler = (
 const skillUseHandlers: SkillUseHandler[] = [];
 /** Players running a handler: their own `useSkill` calls fall back to the native rule. */
 const usingThroughHandler = new WeakSet<object>();
+// The target a handler resolved itself (the nearest enemy for a use without target), told with `notifySkillUse`.
+const handlerResolvedTarget = new WeakMap<object, RpgPlayer | RpgPlayer[] | undefined>();
 
 /**
  * Let a battle system run `player.useSkill`, for every player.
@@ -71,6 +83,46 @@ export function registerSkillUseHandler(handler: SkillUseHandler): () => void {
     const index = skillUseHandlers.indexOf(handler);
     if (index >= 0) skillUseHandlers.splice(index, 1);
   };
+}
+
+/**
+ * Tell the hook `onSkillUse` of the player about a skill a battle system used
+ * with its own rules, outside `player.useSkill` (a skill key, a hotbar slot, a
+ * button of its own interface).
+ *
+ * Call it once the use has succeeded. Inside `player.useSkill` (a handler
+ * registered with `registerSkillUseHandler`), it does not call the hook:
+ * `useSkill` already tells the use, so a use is never told twice. It only
+ * gives `useSkill` the target the handler picked itself, so `targets` lists
+ * it even when `useSkill` was called without one. Scripts of
+ * `@rpgjs/script` hear it with the `player.skillUse` signal.
+ *
+ * @title Notify Skill Use
+ * @method notifySkillUse(player, skillId, skill, target?)
+ * @param player - The player who used the skill
+ * @param skillId - Skill identifier
+ * @param skill - The used skill data
+ * @param target - The target(s) of the use, if any
+ * @memberof SkillManager
+ * @example
+ * ```ts
+ * gui.on("useSkill", ({ id }) => {
+ *   const skill = myBattle.use(player, id);
+ *   if (skill) notifySkillUse(player, id, skill);
+ * });
+ * ```
+ */
+export function notifySkillUse(
+  player: RpgPlayer,
+  skillId: string,
+  skill: SkillData,
+  target?: RpgPlayer | RpgPlayer[] | null,
+): void {
+  if (usingThroughHandler.has(player)) {
+    handlerResolvedTarget.set(player, target ?? undefined);
+    return;
+  }
+  (player as any)._emitSkillUse?.(skillId, skill, target ?? undefined);
 }
 
 /**
@@ -624,13 +676,20 @@ export function WithSkillManager<TBase extends PlayerCtor>(Base: TBase): TBase {
       const skillId = typeof skillInput === "string" ? skillInput : typeof learnedId === "string" ? learnedId : (skillInput as any)?.id;
       if (skillUseHandlers.length > 0 && typeof skillId === "string" && !usingThroughHandler.has(this)) {
         usingThroughHandler.add(this);
+        handlerResolvedTarget.delete(this);
         try {
           for (const handler of [...skillUseHandlers]) {
             const used = handler(this as unknown as RpgPlayer, skillId, otherPlayer);
-            if (used !== undefined) return used;
+            if (used !== undefined) {
+              // The target the handler picked (told with `notifySkillUse`), else the one given
+              const target = handlerResolvedTarget.has(this) ? handlerResolvedTarget.get(this) : otherPlayer;
+              this._emitSkillUse(skillId, used, target);
+              return used;
+            }
           }
         } finally {
           usingThroughHandler.delete(this);
+          handlerResolvedTarget.delete(this);
         }
       }
       const skillEntry = this._getLearnedSkillEntry(skillInput);
@@ -682,8 +741,19 @@ export function WithSkillManager<TBase extends PlayerCtor>(Base: TBase): TBase {
         (skillEntry as any)?._skillData ||
         skill;
       void (this as any).runHook("onUse", [this, otherPlayer], hookTarget);
-      
+      // A battle system that falls back to the native rule tells the use itself, once
+      if (!usingThroughHandler.has(this)) {
+        this._emitSkillUse(skillId, skill, otherPlayer);
+      }
+
       return skill;
+    }
+
+    /** Tells the hook `onSkillUse` of the player: a skill used with success, by the native rule or by a battle system. */
+    _emitSkillUse(skillId: unknown, skill: SkillData, target: RpgPlayer | RpgPlayer[] | undefined): void {
+      const targets = target === undefined ? [] : isArray(target) ? [...(target as RpgPlayer[])] : [target as RpgPlayer];
+      const payload: SkillUsePayload = { skillId: String(skillId ?? ""), skill, targets };
+      void (this as any).runHook("onSkillUse", [payload]);
     }
   } as unknown as TBase;
 }

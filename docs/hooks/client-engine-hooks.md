@@ -282,6 +282,25 @@ player has been accepted by the server. Use `onConnected` for accepted
 connections and `onConnectError` to show a login screen, refresh a token, or
 redirect the player after an authentication failure.
 
+### onControlsChange
+
+**Description:** Called when the player changes a control in the options menu. It is called once per control that changes: a key assigned, or each control that "Reset" brings back to its default key. It is not called for the controls restored from the browser when the game starts. The new keys apply on this client only; the server is not told.
+
+**Parameters:**
+- `engine: RpgClientEngine` - The client engine
+- `change.action` - The control: `up`, `down`, `left`, `right`, `action` or `escape`
+- `change.keys: string[]` - Its keys now
+- `change.previous: string[]` - Its keys before
+
+**Example:**
+```ts
+const engine: RpgClientEngineHooks = {
+    onControlsChange(engine, { action, keys, previous }) {
+        console.log(`${action}: ${previous.join(' / ')} -> ${keys.join(' / ')}`)
+    }
+}
+```
+
 ### onWindowResize
 
 **Description:** Called when the browser window is resized
