@@ -10,7 +10,7 @@ import { configureStudioPluginBlockExecutors, createBlockExecutionService } from
 import { runStudioGuiInteraction } from "./gui-workflow";
 import { apiUrl, configureStudioConstants } from "./constants";
 import { RATIO_MAP_X, RATIO_MAP_Y } from "@common/map";
-import { matchesPageConditions } from "@common/blocks";
+import { isDefeatHandledByBattleBlock, matchesPageConditions } from "@common/blocks";
 import type { ProjectBasic } from "@common/types/project";
 import { applyTriggerSettings, getEventTypeRuntime, getGraphicKey, getGraphicScale, initializeStudioEnemy, RpgMapExtended } from "./event-type-runtime";
 import { normalizeEventType } from "@common/event-types";
@@ -1322,6 +1322,8 @@ export default (_config?: unknown) => {
         }
       },
       onDead: async (player: RpgPlayer) => {
+        // A battle block with a defeat branch (or an outcome variable) says what follows the defeat: no game over
+        if (isDefeatHandledByBattleBlock(player)) return;
         const selection = await player.callGameover();
         if (selection?.id === "title") {
           // The title screen is shown over the dead hero: its "Start" has to start a new game itself,

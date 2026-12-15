@@ -1,6 +1,6 @@
 import { excludeTriggers } from '../context-helpers';
 import type { BlockExecutor } from '../types';
-import { battleBlockSchema, playBattleBlock } from './start-battle';
+import { BATTLE_BRANCHES, battleBlockSchema, playBattleBlock } from './start-battle';
 
 export const schemaStartTurnBattle = {
   type: 'start_turn_battle',
@@ -9,6 +9,8 @@ export const schemaStartTurnBattle = {
   category: 'scene',
   icon: '🎲',
   requiredCapabilities: ['player'],
+  outputs: [...BATTLE_BRANCHES],
+  canHaveChildren: true,
   contextCondition: excludeTriggers('onInit'),
   schema: battleBlockSchema
 } as const;

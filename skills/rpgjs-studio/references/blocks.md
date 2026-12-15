@@ -1267,35 +1267,38 @@ before running the next blocks. `start_battle` lets the battle system of the
 project play the troop; `start_turn_battle` and `start_tactical_battle` ask for
 one system.
 
+The block holds three branches in `data.choiceChildren`, in the format of the
+answers of `show_choices` and in this order: victory, defeat, escape. After the
+battle, only the branch of the outcome runs (a tactical battle the player left
+before its end runs the escape branch). Put the blocks of each case in its
+branch, rather than in a `conditional_branch` after the battle.
+
 `outcomeVariableId` is optional. It receives how the battle ended: `1` victory,
-`2` defeat, `3` escape (a tactical battle the player left before its end counts
-as an escape). Put a `conditional_branch` on that variable after the battle to
-run blocks only on a victory. The rewards of a victory are given by the battle
-system, not by the block.
+`2` defeat, `3` escape, before the branch runs. The rewards of a victory are
+given by the battle system, not by the block.
+
+A defeat:
+
+- With blocks in the defeat branch, or with `outcomeVariableId`, the hero stays
+  in the game (no game over) and the defeat branch runs. Recover the HP of the
+  hero there if needed.
+- Otherwise the defeat is a game over: `onDead` of the game runs (the Studio
+  game over screen, with Title and Load), and the event ends: the blocks after
+  the battle do not run.
+
+A victory or an escape with an empty branch goes on with the event.
 
 ```json
 {
   "type": "start_turn_battle",
   "data": {
     "troopId": "TROOP_ID",
-    "outcomeVariableId": "VARIABLE_ID"
+    "choiceChildren": [
+      [{ "type": "show_text", "data": { "text": "Victory!" } }],
+      [{ "type": "show_text", "data": { "text": "You lost, but you live." } }],
+      []
+    ]
   }
-}
-```
-
-Then, to run blocks only when the troop is beaten:
-
-```json
-{
-  "type": "conditional_branch",
-  "data": {
-    "conditionType": "variable",
-    "variableId": "VARIABLE_ID",
-    "comparison": "equal",
-    "valueType": "constant",
-    "constantValue": 1
-  },
-  "children": []
 }
 ```
 

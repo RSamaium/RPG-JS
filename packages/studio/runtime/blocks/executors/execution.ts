@@ -24,13 +24,32 @@ const CHILD_DEPTH = Symbol.for('rpgjs.studio.childBlockDepth');
 type WithChildDepth = { [CHILD_DEPTH]?: number };
 
 /**
+ * Thrown by a block to end the event it runs in: the blocks after it, in every enclosing branch, do not run. The runner
+ * of the event (`executeBlocksRecursively` of `@rpgjs/studio/runtime`, the block execution service) catches it, and the
+ * event ends normally. A game over ends the event so, since the hero left the game.
+ */
+export class EventEnded extends Error {
+  constructor(reason = 'event ended') {
+    super(reason);
+    this.name = 'EventEnded';
+  }
+}
+
+/** Whether an error is the end of the event (`EventEnded`), not a failure. */
+export const isEventEnded = (error: unknown): error is EventEnded => error instanceof EventEnded;
+
+/**
  * Block types that handle their own children execution
  * These blocks should not have their children executed automatically
  */
 const BLOCKS_WITH_SELF_MANAGED_CHILDREN = new Set<BlockType>([
   'conditional_branch',
   'show_choices',
-  'query_area'
+  'query_area',
+  // the battle blocks run the branch of their outcome (`choiceChildren`)
+  'start_battle',
+  'start_turn_battle',
+  'start_tactical_battle'
 ]);
 
 /**
@@ -106,7 +125,7 @@ export async function executeBlock<T extends BlockType>(
   } catch (error) {
     notifyBlockExecution({ ...record, phase: 'error', error });
     // Log error in development
-    if (isLocalhost()) {
+    if (isLocalhost() && !isEventEnded(error)) {
       console.error(
         `%c❌ Error executing block ${formatBlockName(blockType)} [${block?.id || 'unknown'}]`,
         'color: #F44336; font-weight: bold; font-size: 13px;',
@@ -230,7 +249,7 @@ export async function executeBlocksRecursively(
         await executeBlocksRecursively(block.children, context, executors, depth + 1);
       }
     } catch (error) {
-      if (isLocalhost()) {
+      if (isLocalhost() && !isEventEnded(error)) {
         console.error(
           `%c❌ Error executing block ${formatBlockName(block.type)} [${block.id || 'unknown'}]`,
           'color: #F44336; font-weight: bold; font-size: 13px;',

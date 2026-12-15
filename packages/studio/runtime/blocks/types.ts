@@ -196,6 +196,11 @@ export interface StartBattleParams {
    * system played the troop or told how it ended.
    */
   outcomeVariableId?: string;
+  /**
+   * The blocks to run after the battle, by outcome, in the order of `BATTLE_BRANCHES`: victory, defeat, escape (an
+   * abandoned tactical battle runs the escape branch). A defeat with an empty branch and no `outcomeVariableId` ends the game.
+   */
+  choiceChildren?: BlockInstance<BlockType>[][];
 }
 export type StartTurnBattleParams = StartBattleParams;
 export type StartTacticalBattleParams = StartBattleParams;

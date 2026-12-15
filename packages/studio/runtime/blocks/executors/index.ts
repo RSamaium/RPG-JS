@@ -40,7 +40,7 @@ export { call_main_menu } from './call-main-menu';
 export { call_gameover } from './call-gameover';
 export { show_save } from './show-save';
 export { call_shop } from './call-shop';
-export { start_battle, runBattleHook, BATTLE_OUTCOME_VALUES } from './start-battle';
+export { start_battle, runBattleHook, BATTLE_OUTCOME_VALUES, isDefeatHandledByBattleBlock } from './start-battle';
 export { start_turn_battle } from './start-turn-battle';
 export { start_tactical_battle } from './start-tactical-battle';
 export { erase_event } from './erase-event';

@@ -9,7 +9,8 @@ import {
   CustomBlockExecutors,
   AnyBlockInstance,
   BlockType,
-  BlockParamsMap
+  BlockParamsMap,
+  isEventEnded
 } from '@common/blocks';
 import { AreaShape, EventMode, Move, RpgEvent, RpgMap, RpgPlayer } from '@rpgjs/server';
 
@@ -136,7 +137,12 @@ export class BlockExecutionService {
   async executeSingleBlock<T extends BlockType>(
     block: { id: string; type: T; data: BlockParamsMap[T] }
   ): Promise<void> {
-    await executeBlock(block.type, this.context, block.data, this.executors);
+    try {
+      await executeBlock(block.type, this.context, block.data, this.executors);
+    } catch (error) {
+      // the block ended the event (a game over): nothing more to run
+      if (!isEventEnded(error)) throw error;
+    }
   }
 
   /**
