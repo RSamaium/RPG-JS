@@ -91,8 +91,9 @@ scripts while the game runs, and give `signals` to add the signals of a plugin: 
 | `player.itemEquip` | `onItemEquip` | `item`, `quantity`, `itemTags`, `equipped` |
 | `player.goldChange` | `onGoldChange` | `gold`, `delta` |
 | `player.skillChange` | `onSkillChange` of the player | `action` (`learn`, `forget`), `skill`, `skillTags` |
-| `player.connect` | `onConnected` of the player | |
-| `player.disconnect` | `onDisconnected` of the player | |
+| `player.skillUse` | `onSkillUse` of the player: a skill used with success, on the map or with Action Battle (not in turn-based or tactical battles) | `skill`, `skillTags`, `targets` (how many) |
+| `player.connect` | `onConnected` of the player, before its first map. The game does not wait for it; a call that waits for the player (`showText`, `showChoices`…) is refused: greet in `player.joinMap` | |
+| `player.disconnect` | `onDisconnected` of the player. The game waits for it (what it writes is kept); a call that waits for the player is refused | |
 | `battle.start` | `onStart` of the `battle` scope (a turn-based battle) | `troop`, `enemies` (tags) |
 | `battle.command` | `onCommand` of the `battle` scope; a script observes it and never refuses it | `skill`, `hero`, `target` (tags) |
 | `battle.end` | `onEnd` of the `battle` scope | `result`, `troop`, `enemies` |
@@ -106,6 +107,18 @@ scripts while the game runs, and give `signals` to add the signals of a plugin: 
 
 The fields named `tags`, `mapTags`, `itemTags` and `skillTags` list the tags of the event, the map or the record, empty when
 it has none: filter on a kind of thing rather than on a name with `where: { "event.tags": { has: "help" } }`.
+
+### Signals added while the game runs
+
+The signals given to the constructor (`new ScriptService({ signals })`) are fixed. Signals that come later, such as the blocks of the plugins of a Studio project, are set with `setSignals`: each call replaces the signals the previous one added, and the signals of the game and of the constructor stay (a name among them is ignored, with a warning). It returns the names it accepted. Scripts installed from then on may listen to them, and `emit` sends them.
+
+```ts
+scripts.setSignals({
+  "quests.finish": { doc: "The block « Finish a quest » ran", payload: { questId: { type: "string" } } },
+});
+scripts.install({ id: "quests/main", source: `on("quests.finish", (e) => { log(e.questId) })` });
+await scripts.emit("quests.finish", { questId: "elder" }, { player, map: player.getCurrentMap() });
+```
 
 ### Signals of a module and of Action Battle
 

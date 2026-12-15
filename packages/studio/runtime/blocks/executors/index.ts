@@ -101,3 +101,5 @@ export * from './utils';
 
 // Export execution functions
 export { executeBlock, executeBlocksRecursively } from './execution';
+export { observeBlockExecution } from './observer';
+export type { BlockExecutionObserver, BlockExecutionPhase, BlockExecutionRecord } from './observer';

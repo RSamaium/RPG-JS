@@ -74,7 +74,7 @@ const PROJECTILE: SignalDesc["payload"] = {
 
 /**
  * The signals of the game: `player.joinRoom`, `player.leaveRoom`, `player.joinMap`, `player.leaveMap`, `player.levelUp`, `player.dead`,
- * `player.itemAdd`, `player.itemRemove`, `player.itemUse`, `player.itemEquip`, `player.goldChange`, `player.skillChange`, `player.connect`, `player.disconnect`, `battle.start`, `battle.command`, `battle.end`, `combat.hit`, `map.tick`, `event.action`,
+ * `player.itemAdd`, `player.itemRemove`, `player.itemUse`, `player.itemEquip`, `player.goldChange`, `player.skillChange`, `player.skillUse`, `player.connect`, `player.disconnect`, `battle.start`, `battle.command`, `battle.end`, `combat.hit`, `map.tick`, `event.action`,
  * `event.touch`, `event.arrived`, `player.touchTile`. The room ones fire in every kind of room; the map and event ones only in a map.
  * A plugin adds its own with the `signals` option of `ScriptService`.
  */
@@ -131,8 +131,24 @@ export const GAME_SIGNALS: Record<string, SignalDesc> = {
       skillTags: TAG_LIST("the skill in the database", "skillTags", "fire"),
     },
   },
-  "player.connect": { doc: "A player connects to the game.", payload: {} },
-  "player.disconnect": { doc: "A player disconnects from the game.", payload: {} },
+  "player.skillUse": {
+    doc: "A player uses a skill with success, on the map or with Action Battle. Turn-based and tactical battles resolve skills with their own rules and do not tell it (listen to battle.command there). A use that is refused (not enough SP, a missed hit, a cooldown) is not told.",
+    payload: {
+      skill: { type: "string", doc: "Id of the skill." },
+      skillTags: TAG_LIST("the skill in the database", "skillTags", "heal"),
+      targets: { type: "number", doc: "How many targets the skill was used on: 0 for a skill used without a target." },
+    },
+  },
+  "player.connect": {
+    doc: "A player connects to the game, before it enters its first map: the game does not wait for the listeners. The player cannot answer anything yet (showText, showChoices… are refused): greet the player in a listener of player.joinMap.",
+    payload: {},
+    playerCannotAnswer: "the player is on no map yet: greet the player in a listener of player.joinMap",
+  },
+  "player.disconnect": {
+    doc: "A player disconnects from the game. The game waits for the listeners, so what they write is kept with the player; the player cannot answer anything (showText, showChoices… are refused).",
+    payload: {},
+    playerCannotAnswer: "the player has left the game",
+  },
   "battle.start": {
     doc: "A turn-based battle starts. The player the script acts for is the hero.",
     payload: {

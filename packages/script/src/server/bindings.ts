@@ -65,6 +65,12 @@ export interface SignalBinding<TArgs extends unknown[] = unknown[]> {
    */
   background?: boolean;
   /**
+   * With `background`: each call of the hook runs the scripts, even when they still run for this signal and this player. For a
+   * hook called once per occasion (`onConnected`): a player who connects again while a listener of the last connection still waits
+   * gets the listeners of this connection too.
+   */
+  overlap?: boolean;
+  /**
    * The hook asks the scripts before the game acts, and waits for no promise: the signal is emitted with `ScriptService.emitSync`
    * and the hook returns the reply (its `reply` in the catalog), or nothing. `emit` must then answer at once (no promise).
    */
@@ -188,7 +194,7 @@ const tags = (value: unknown): string[] => (Array.isArray(value) ? value.map(Str
 
 /**
  * The signals of the game: the hooks `onJoinRoom`, `onLeaveRoom`, `onJoinMap`, `onLeaveMap`, `onInShape`, `onOutShape`, `onLevelUp`, `onDead`,
- * `onItemAdd`, `onItemRemove`, `onItemUse`, `onItemEquip`, `onGoldChange`, `onSkillChange`, `onConnected`, `onDisconnected`, `onHotbarChange`, `onMove` and `onProjectileHit` of the player,
+ * `onItemAdd`, `onItemRemove`, `onItemUse`, `onItemEquip`, `onGoldChange`, `onSkillChange`, `onSkillUse`, `onConnected`, `onDisconnected`, `onHotbarChange`, `onMove` and `onProjectileHit` of the player,
  * `onDetectInShape` and `onDetectOutShape` of the events (the zones scripts attach to them), `onStart`, `onCommand` and `onEnd` of a turn-based battle (scope `battle`), `onProjectileHit` of the events, `onDestroy` of the projectiles, `onAction` and `onPlayerTouch` of the events,
  * and `onTick` of the maps. The ones of the player fire in every kind of room, a map or not.
  */
@@ -272,11 +278,21 @@ export const DEFAULT_SIGNAL_BINDINGS: SignalBinding[] = [
       context: { player },
     }),
   }),
+  signalBinding<[RpgPlayer, { skillId: string; targets?: unknown[] }]>({
+    signal: "player.skillUse", scope: "player", hook: "onSkillUse",
+    emit: (player, use) => ({
+      payload: { skill: String(use.skillId), skillTags: recordTagsOf(player, String(use.skillId)), targets: Array.isArray(use.targets) ? use.targets.length : 0 },
+      context: { player },
+    }),
+  }),
   signalBinding<[RpgPlayer]>({
-    signal: "player.connect", scope: "player", hook: "onConnected",
+    // the game goes on without the scripts: a listener that waits would otherwise hold the connection of the player
+    // overlap: a player who connects again runs it again, even when a listener of the last connection still waits
+    signal: "player.connect", scope: "player", hook: "onConnected", background: true, overlap: true,
     emit: (player) => ({ payload: {}, context: { player } }),
   }),
   signalBinding<[RpgPlayer]>({
+    // waited for, so that what the scripts write is kept with the player; what waits for the player is refused (playerCannotAnswer)
     signal: "player.disconnect", scope: "player", hook: "onDisconnected",
     emit: (player) => ({ payload: {}, context: { player } }),
   }),

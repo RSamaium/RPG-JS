@@ -226,7 +226,7 @@ async function execute(program: Program, spec: RunSpec, cover: Set<number>): Pro
   Object.assign(world.shared.values, presets ?? {});
   const description = descriptionWith(spec.signals, connectionsOf(spec.http));
   const impl = spec.http ? withHttpImpl(GAME_API_IMPL) : GAME_API_IMPL;
-  const host = hostFromApi(description, impl, world);
+  const host = hostFromApi(description, impl, world, { signal: spec.fire });
   const limits = spec.limits ?? { steps: 20000, iterations: 100 };
   if (spec.http) world.http = simHttpPort(spec.http, world, spec.emit?.signal ?? spec.fire, limits);
   try {

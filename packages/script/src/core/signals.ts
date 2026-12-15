@@ -127,7 +127,7 @@ export class SignalRegistry {
           if (unmet) { report.why = unmet; continue; }
           if (!this.due(script, program, handler, subject)) { report.why = `it ran less than ${handler.filter!.every} seconds ago (every)`; continue; }
           report.matched = true;
-          await program.run(handler, [data], hostFromApi(this.options.description, this.options.impl, world), limits);
+          await program.run(handler, [data], hostFromApi(this.options.description, this.options.impl, world, { signal }), limits);
           report.ran = true;
         } catch (error) {
           report.matched = true;
@@ -161,7 +161,7 @@ export class SignalRegistry {
           if (unmet) { report.why = unmet; continue; }
           if (!this.due(script, program, handler, subject)) { report.why = `it ran less than ${handler.filter!.every} seconds ago (every)`; continue; }
           report.matched = true;
-          const host = hostFromApi(this.options.description, this.options.impl, world);
+          const host = hostFromApi(this.options.description, this.options.impl, world, { signal });
           const ran = program.runSync(handler, [data], host, limits);
           if (!ran) {
             waiting.push(async () => {

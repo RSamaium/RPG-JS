@@ -538,6 +538,39 @@ describe('Automatic Map Change on Border Touch', () => {
     expect(player.y()).toBe(384)
   })
 
+  test('a diagonal move crosses the edge it reaches, whatever the facing', async () => {
+    player = await client.waitForMapChange('map1')
+    const hitbox = player.hitbox()
+    const borderX = 1024 - hitbox.w - 16 + 1
+
+    // A step inside the map first, as the player walks to the edge (as the test above)
+    await player.autoChangeMap({ x: 513, y: 384 })
+
+    // Moving up and right: the player faces up, yet reaches the right edge
+    player.changeDirection(Direction.Up)
+    await player.teleport({ x: borderX, y: 384 })
+    const mapChanged = await player.autoChangeMap({ x: borderX + 1, y: 383 })
+
+    expect(mapChanged).toBe(true)
+    player = await client.waitForMapChange('map2')
+    expect(player.getCurrentMap()?.id).toBe('map2')
+  })
+
+  test('a move away from an edge does not cross it', async () => {
+    player = await client.waitForMapChange('map1')
+    const hitbox = player.hitbox()
+    const borderX = 1024 - hitbox.w - 16 + 1
+
+    await player.autoChangeMap({ x: 513, y: 384 })
+    player.changeDirection(Direction.Up)
+    await player.teleport({ x: borderX, y: 384 })
+    // Still beyond the threshold, but going left and up: away from the right edge
+    const mapChanged = await player.autoChangeMap({ x: borderX - 0.5, y: 383 })
+
+    expect(mapChanged).toBe(false)
+    expect(player.getCurrentMap()?.id).toBe('map1')
+  })
+
   test('should change map when player touches left border', async () => {
     player = await client.waitForMapChange('map1')
     

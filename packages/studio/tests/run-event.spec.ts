@@ -1,6 +1,6 @@
 import { describe, expect, test, vi } from "vitest";
 import { runStudioEvent } from "../src/run-event";
-import { configureStudioBlockExecutors } from "../src/block-executor";
+import { configureStudioBlockExecutors, configureStudioPluginBlockExecutors, createBlockExecutionService } from "../src/block-executor";
 
 const createPlayer = (commonEvents: Record<string, unknown>) => {
   const variables = new Map<string, unknown>();
@@ -57,6 +57,45 @@ describe("runStudioEvent", () => {
       await runStudioEvent(player as any, "battle");
       expect(custom).toHaveBeenCalledWith(expect.anything(), { troopId: "t1" });
     } finally {
+      configureStudioBlockExecutors(undefined);
+    }
+  });
+});
+
+// PR #551: a block of a plugin never replaces a block of Studio.
+describe("blocks of the plugins", () => {
+  test("never replace a block type of Studio, and the others are added", () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const fake = vi.fn();
+    const own = vi.fn();
+    try {
+      configureStudioPluginBlockExecutors({ show_text: fake, quests_finish: own });
+      const service = createBlockExecutionService(null, null);
+      const executors = (service as any).executors;
+      expect(executors.show_text).not.toBe(fake);
+      expect(executors.show_text).toBeTypeOf("function");
+      expect(executors.quests_finish).toBe(own);
+      expect(warn).toHaveBeenCalledWith(expect.stringContaining('"show_text"'));
+    } finally {
+      configureStudioPluginBlockExecutors(undefined);
+      warn.mockRestore();
+    }
+  });
+
+  test("an executor of the game wins over the one of a plugin for the same block type", () => {
+    const fromPlugin = vi.fn();
+    const fromGame = vi.fn();
+    try {
+      configureStudioPluginBlockExecutors({ quests_finish: fromPlugin });
+      configureStudioBlockExecutors({ quests_finish: fromGame });
+      const executors = (createBlockExecutionService(null, null) as any).executors;
+      expect(executors.quests_finish).toBe(fromGame);
+
+      // without the game's executor, the plugin's runs
+      configureStudioBlockExecutors(undefined);
+      expect((createBlockExecutionService(null, null) as any).executors.quests_finish).toBe(fromPlugin);
+    } finally {
+      configureStudioPluginBlockExecutors(undefined);
       configureStudioBlockExecutors(undefined);
     }
   });

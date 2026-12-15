@@ -23,11 +23,25 @@ export interface StudioPluginClientFile {
   code: string;
 }
 
+/**
+ * A block of events a plugin declares, as data: placed in an event (block type `<pluginId>_<name>`), it emits the signal
+ * `<pluginId>.<name>` to the scripts, with the fields of its form.
+ */
+export interface StudioPluginBlock {
+  label: string;
+  description?: string;
+  icon?: string;
+  /** The form of the block: a JSON Schema object, whose `properties` are the fields given to the signal. */
+  schema?: { type?: string; properties?: Record<string, { type?: string | string[]; items?: { type?: string }; description?: string; title?: string }>; [key: string]: unknown };
+}
+
 /** A plugin installed in a project (`plugins.json` of a bundle, `/game/plugins` of the API). */
 export interface StudioPlugin {
   pluginId: string;
   version: number;
   scripts: StudioPluginScript[];
+  /** The blocks of events of the plugin, by name. */
+  blocks?: Record<string, StudioPluginBlock>;
   /** The GUI components of the plugin. Absent from a bundle published before plugins had client files. */
   client?: StudioPluginClientFile[];
 }
