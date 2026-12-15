@@ -131,8 +131,16 @@ export const GAME_SIGNALS: Record<string, SignalDesc> = {
       skillTags: TAG_LIST("the skill in the database", "skillTags", "fire"),
     },
   },
-  "player.connect": { doc: "A player connects to the game.", payload: {} },
-  "player.disconnect": { doc: "A player disconnects from the game.", payload: {} },
+  "player.connect": {
+    doc: "A player connects to the game, before it enters its first map: the game does not wait for the listeners. The player cannot answer anything yet (showText, showChoices… are refused): greet the player in a listener of player.joinMap.",
+    payload: {},
+    playerCannotAnswer: "the player is on no map yet: greet the player in a listener of player.joinMap",
+  },
+  "player.disconnect": {
+    doc: "A player disconnects from the game. The game waits for the listeners, so what they write is kept with the player; the player cannot answer anything (showText, showChoices… are refused).",
+    payload: {},
+    playerCannotAnswer: "the player has left the game",
+  },
   "battle.start": {
     doc: "A turn-based battle starts. The player the script acts for is the hero.",
     payload: {

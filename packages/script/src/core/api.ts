@@ -7,7 +7,7 @@
  *   `missingImplementations` proves that an implementation covers exactly what the description announces, so that a
  *   simulation cannot drift from the game by forgetting or inventing a name.
  */
-import type { PayloadField, SignalDesc } from "./filter";
+import { waitForPlayerRefusal, type PayloadField, type SignalDesc } from "./filter";
 import type { ApiInfo, ApiParam, Host } from "./interpreter";
 
 /** A member of a handle (`$player.gold`): its TypeScript type, its documentation, and whether a script may assign it. */
@@ -39,6 +39,36 @@ export interface MethodDesc {
   ref?: string;
   /** Signals whose listeners may not call it (`map.tick` for a call that waits on the network): refused when the script is compiled. */
   notIn?: string[];
+  /**
+   * It shows something to the player and waits for the answer (`showText`, `showChoices`, a shop, a battle): refused in a listener
+   * of a signal whose `playerCannotAnswer` says the player cannot answer then.
+   */
+  waitsForPlayer?: boolean;
+}
+
+/** Where a host runs: the signal whose listener it runs, if any. */
+export interface HostOptions {
+  /** The signal of the listener: a call that waits for the player is refused when the signal says the player cannot answer then. */
+  signal?: string;
+}
+
+/**
+ * Why a call that waits for the player cannot be made in a listener of a signal, or nothing when it can.
+ *
+ * @param desc - The description of the API, with its signals.
+ * @param handle - The handle of the method (`$player`).
+ * @param method - The name of the method (`showText`).
+ * @param signal - The signal whose listener makes the call.
+ * @returns The reason, for the diagnostic of the compiler and the error of the run, or `undefined`.
+ * @example
+ * ```ts
+ * cannotWaitForPlayer(GAME_API_DESCRIPTION, "$player", "showText", "player.connect") // "\"$player.showText\" cannot be called…"
+ * ```
+ */
+export function cannotWaitForPlayer(desc: Pick<ApiDescription, "handles" | "signals">, handle: string, method: string, signal: string | undefined): string | undefined {
+  const why = signal ? desc.signals?.[signal]?.playerCannotAnswer : undefined;
+  if (!why || !desc.handles[handle]?.methods?.[method]?.waitsForPlayer) return undefined;
+  return waitForPlayerRefusal(`${handle}.${method}`, signal!, why);
 }
 /** Members a handle takes by name (`$switch.door_open`, `$var.visits`): the description of the key, the type of the value, and whether a script may assign it. */
 export interface DynamicDesc { keyDoc: string; type: string; doc?: string; writable?: boolean }
@@ -147,6 +177,7 @@ export function apiInfo(desc: ApiDescription, catalog?: Record<string, string[]>
       syncMethods: Object.entries(h.methods ?? {}).filter(([, m]) => m.sync).map(([k]) => k),
       refs: Object.fromEntries(Object.entries(h.methods ?? {}).flatMap(([k, m]) => (m.ref ? [[k, m.ref]] : []))),
       notIn: Object.fromEntries(Object.entries(h.methods ?? {}).flatMap(([k, m]) => (m.notIn?.length ? [[k, m.notIn]] : []))),
+      waitsForPlayer: Object.entries(h.methods ?? {}).filter(([, m]) => m.waitsForPlayer).map(([k]) => k),
       params: Object.fromEntries(Object.entries(h.methods ?? {}).flatMap(([k, m]) => {
         const params = signatureParams(m.sig);
         return params ? [[k, params]] : [];
@@ -285,7 +316,7 @@ export function missingImplementations<W>(desc: ApiDescription, impl: ApiImpl<W>
  * @param world - The world of this run (a player, a map…).
  * @returns The `Host` to give to `Program.call`, `Program.fire` or `Program.run`.
  */
-export function hostFromApi<W>(desc: ApiDescription, impl: ApiImpl<W>, world: W): Host {
+export function hostFromApi<W>(desc: ApiDescription, impl: ApiImpl<W>, world: W, options: HostOptions = {}): Host {
   const handles: Record<string, unknown> = {};
   for (const name of Object.keys(desc.handles)) handles[name] = { [HANDLE]: name };
   const globalHandles = Object.fromEntries(Object.entries(handles).filter(([name]) => !desc.handles[name].nested));
@@ -315,6 +346,9 @@ export function hostFromApi<W>(desc: ApiDescription, impl: ApiImpl<W>, world: W)
     callMethod(obj, key, args) {
       const name = nameOf(obj);
       if (!desc.handles[name].methods?.[key]) throw new Error(`"${name}.${key}()" does not exist`);
+      // a call made through a function of the script is not seen by the compiler: it is refused here, before the game waits
+      const refused = cannotWaitForPlayer(desc, name, key, options.signal);
+      if (refused) throw new Error(refused);
       return impl.handles[name].methods![key](world, args);
     },
     callFn: (fn, args) => impl.functions[(fn as any)[HOSTFN]](world, args),

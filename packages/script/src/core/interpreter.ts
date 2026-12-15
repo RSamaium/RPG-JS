@@ -8,7 +8,7 @@
  * What a script can touch is described once, as data, in `api.ts`; what it does is supplied by the environment.
  */
 
-import { validateFilter, type ListenFilter, type SignalDesc } from "./filter";
+import { validateFilter, waitForPlayerRefusal, type ListenFilter, type SignalDesc } from "./filter";
 
 /** A node of the tree of a script, as `acorn` produces it. The interpreter reads the nodes it knows and refuses the rest. */
 export type AstNode = { type: string; loc?: { start: { line: number } }; [key: string]: any };
@@ -55,7 +55,7 @@ export interface Host {
 
 /** What the compiler knows about the API, to refuse unknown names and collect permissions and references. */
 export interface ApiInfo {
-  handles: Record<string, { dynamic?: boolean; /** Its properties are declared with `shared({ ... })`, in this scope. */ declared?: "room" | "player"; members: string[]; /** The members that are other handles (`shared` of `$player`), by name. */ subHandles?: Record<string, string>; methods: string[]; voidMethods?: string[]; /** Methods that answer at once: a listener that calls only these can reply to its signal. */ syncMethods?: string[]; /** The kind of reference the first argument of a method is, checked against the catalog when it is a literal. */ refs?: Record<string, string>; /** The signals whose listeners may not call a method. */ notIn?: Record<string, string[]>; /** The parameters of each method, read from its signature. */ params?: Record<string, ApiParam[]> }>;
+  handles: Record<string, { dynamic?: boolean; /** Its properties are declared with `shared({ ... })`, in this scope. */ declared?: "room" | "player"; members: string[]; /** The members that are other handles (`shared` of `$player`), by name. */ subHandles?: Record<string, string>; methods: string[]; voidMethods?: string[]; /** Methods that answer at once: a listener that calls only these can reply to its signal. */ syncMethods?: string[]; /** The kind of reference the first argument of a method is, checked against the catalog when it is a literal. */ refs?: Record<string, string>; /** The signals whose listeners may not call a method. */ notIn?: Record<string, string[]>; /** Methods that wait for the player: refused in a listener of a signal with `playerCannotAnswer`. */ waitsForPlayer?: string[]; /** The parameters of each method, read from its signature. */ params?: Record<string, ApiParam[]> }>;
   functions: Record<string, { ref?: string; void?: boolean; /** The parameters, read from the signature. */ params?: ApiParam[] }>;
   /** Refuses a call of the API with fewer arguments than its required parameters, more than it takes, or a literal of another
    *  kind than a `string`, `number` or `boolean` parameter. Set when a script is checked before it is saved. */
@@ -644,6 +644,8 @@ export function compileProgram(ast: AstNode, hostGlobalNames: string[], api?: Ap
           if (ids && !ids.includes(String(n.arguments[0].value))) fail(`unknown ${ref} "${String(n.arguments[0].value)}". Available: ${ids.join(", ") || "none"}`, n.arguments[0]);
         }
         if (listening && info.notIn?.[key]?.includes(listening)) fail(`"${handle}.${key}" cannot be called in a listener of ${listening}: it waits, and ${listening} runs for every player many times a second`, n);
+        const away = listening ? api!.signals?.[listening]?.playerCannotAnswer : undefined;
+        if (away && info.waitsForPlayer?.includes(key)) fail(waitForPlayerRefusal(`${handle}.${key}`, listening!, away), n);
       }
       if (callee.object.type === "Identifier" && !declared(callee.object.name) && api?.handles[callee.object.name]?.voidMethods?.includes(key) && !statementCalls.has(n)) noValue(`"${callee.object.name}.${key}"`, n);
       if (callee.object.type === "Identifier" && !declared(callee.object.name)) {
