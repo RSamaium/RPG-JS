@@ -59,6 +59,10 @@ map.setWeather({
 })
 ```
 
+With `preset: 'custom'`, the `effect` is drawn with its own `params`, without the values of a preset.
+`params.opacity` (`0` to `1`) is the transparency of the whole weather, for `rain` and the particle effects. Fog, clouds
+and rays have their own (`fogOpacity`, `shadowIntensity`, `cloudOpacity`, `sunIntensity`).
+
 An unknown preset or effect is reported once in the console and renders nothing.
 
 ## Initial Map Weather

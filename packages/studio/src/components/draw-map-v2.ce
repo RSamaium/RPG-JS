@@ -746,11 +746,9 @@
       if (sceneMap) untracked(() => sceneMap.setMapWeatherFallback(weather));
     })
 
+    // The map scene of `@rpgjs/client` draws the weather: only a view without a scene draws its own.
     const weatherOptions = computed(() => {
-      const effectiveWeather = sceneMap ? (sceneMap as any).weather() : mapWeather();
-      if (!effectiveWeather) {
-        return null;
-      }
-      return toCanvasWeatherOptions(effectiveWeather);
+      const weather = sceneMap ? null : mapWeather();
+      return weather ? toCanvasWeatherOptions(weather) : null;
     })
   </script>

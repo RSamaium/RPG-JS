@@ -26,14 +26,15 @@ function warnOnce(options: WeatherRenderOptions, key: string, message: string): 
  * Decides what a weather state draws: a registered custom component (which also
  * replaces a built-in effect of the same name), CanvasEngine's `<Weather>` with
  * the preset and every param forwarded as they are, or nothing for an unknown
- * effect or preset (warned once, never thrown).
+ * effect or preset (warned once, never thrown). The `opacity` of the state is the `alpha` of `<Weather>`.
  */
 export function resolveWeatherRender(state: WeatherState | null | undefined, options: WeatherRenderOptions): WeatherRender | null {
   if (!state) return null;
   const params = state.params ?? {};
   const zIndex = typeof params.zIndex === "number" ? params.zIndex : DEFAULT_WEATHER_Z_INDEX;
   const effect = typeof state.effect === "string" && state.effect ? state.effect : undefined;
-  const preset = typeof state.preset === "string" && state.preset ? state.preset : undefined;
+  // `custom` names no preset: the effect is drawn with its own params.
+  const preset = typeof state.preset === "string" && state.preset && !(effect && state.preset === "custom") ? state.preset : undefined;
 
   if (effect && options.customIds.has(effect)) {
     return {
@@ -65,6 +66,7 @@ export function resolveWeatherRender(state: WeatherState | null | undefined, opt
     kind: "builtin",
     props: {
       ...params,
+      ...(typeof params.opacity === "number" && params.alpha === undefined ? { alpha: params.opacity } : {}),
       ...(effect ? { effect } : {}),
       ...(preset ? { preset } : {}),
       zIndex,
