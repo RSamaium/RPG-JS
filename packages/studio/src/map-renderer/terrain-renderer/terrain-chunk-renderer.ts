@@ -260,7 +260,8 @@ export class StudioTerrainWallShadowRenderer {
 
     if (this.inflight?.version === version) return this.inflight.promise;
     const promise = (async () => {
-      const nextSprites = style ? await this.renderer.createWallShadowSprites(map, lighting) : [];
+      // Always waits, so that `inflight` is set before it is read below, even with nothing to paint.
+      const nextSprites = await (style ? this.renderer.createWallShadowSprites(map, lighting) : []);
       if (this.inflight?.promise !== promise) {
         // A more recent state was asked for meanwhile: it is the one to show.
         for (const sprite of nextSprites) sprite.destroy({ texture: true });

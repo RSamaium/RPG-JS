@@ -703,4 +703,10 @@ describe("walls asked for again in another state while they are painted", () => 
     const lighting = { sun: { enabled: true }, shadows: { enabled: true } } as any;
     return overlap({ renderMap: (map) => shadows.renderMap(map, lighting) }, "createWallShadowSprites");
   });
+
+  it("shows no wall shadow on a map without a sun", async () => {
+    const shadows = new StudioTerrainWallShadowRenderer();
+    const map = { id: "map", width: 256, height: 256, tileSize: 64, terrains: [] };
+    await expect(shadows.renderMap(map, null)).resolves.toEqual([]);
+  });
 });
