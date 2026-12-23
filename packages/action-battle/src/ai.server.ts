@@ -1211,8 +1211,8 @@ export class BattleAi {
   private updateAiBehavior() {
     const currentTime = Date.now();
 
-    if (this.target && this.isTargetDefeated(this.target)) {
-      this.debugLog('combat', `Target ${this.target.id} is defeated, returning to idle`);
+    if (this.target && (this.isTargetDefeated(this.target) || this.isTargetGone(this.target))) {
+      this.debugLog('combat', `Target ${this.target.id} is defeated or gone, returning to idle`);
       this.clearTarget();
       this.changeState(AiState.Idle);
       this.checkDamageTaken();
@@ -3010,7 +3010,13 @@ export class BattleAi {
     return currentTime >= this.nextAttackAt && currentTime - this.lastAttackTime >= this.attackCooldown;
   }
 
+  /** Online, a player who lost the connection keeps a place on the map for a while, out of sight. */
+  private isTargetGone(target: ActionBattleEntity): boolean {
+    return isActionBattlePlayer(target) && (target as RpgPlayer).isConnected?.() === false;
+  }
+
   private canTarget(target: ActionBattleEntity): boolean {
+    if (this.isTargetGone(target)) return false;
     return canActionBattleTarget(
       this.event,
       target,
