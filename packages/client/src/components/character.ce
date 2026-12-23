@@ -95,6 +95,7 @@
   import InteractionComponents from "./interaction-components.ce";
   import { RpgGui } from "../Gui/Gui";
   import { getCanMoveValue } from "../utils/readPropValue";
+  import { resolveStickDirections } from "../services/stickInput";
   import { fitAnimationTimeline } from "./animation-timing";
   import { RecoilSmoothing } from "./recoil-smoothing";
   import { RemoteSmoothing, resolveRemoteSmoothingOptions } from "./remote-smoothing";
@@ -569,6 +570,26 @@
     }, CONTROL_DIRECTION_RELEASE_GRACE_MS));
   };
 
+  // joypad.js reports one axis at a time and only above 0.8: the stick is read here, for the diagonals
+  let stickDirections = [];
+  const processStick = () => {
+    if (!isMe() || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+    let next = [];
+    if (!client.stopProcessingInput) {
+      for (const pad of navigator.getGamepads()) {
+        if (!pad?.connected) continue;
+        next = resolveStickDirections(pad.axes[0] ?? 0, pad.axes[1] ?? 0, diagonalMovement(), stickDirections);
+        if (next.length) break;
+      }
+    }
+    stickDirections.filter((item) => !next.includes(item)).forEach((item) => releaseControlDirection(`stick-${item}`));
+    // From the last to the first: the main direction of the stick becomes the latest one
+    [...next].reverse().filter((item) => !stickDirections.includes(item)).forEach((item) => activateControlDirection(`stick-${item}`, item));
+    stickDirections = next;
+    if (next.length) processMovementInput(next[0]);
+  };
+  tick(processStick);
+
   const processDashInput = () => {
     if (!canControls()) return;
     client.processDash({
@@ -705,6 +726,8 @@
     },
     gamepad: {
       enabled: true,
+      // The stick is read by processStick()
+      axisMapping: { top: "stick", bottom: "stick", left: "stick", right: "stick" },
       // "back" shares its key with "escape" and is shadowed by it, so target "escape".
       buttonMapping: {
         button_0: "action",
