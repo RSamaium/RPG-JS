@@ -676,7 +676,8 @@ test("a new minute sends the time to the clients, not the whole map again", asyn
   timeManager.set({ hour: 12, minute: 1 });
   await flushEnvironment();
 
-  expect((map as any)[TIME_MANAGER_SYNC_KEY]()).toMatchObject({ elapsedMinutes: timeManager.getSnapshot().elapsedMinutes });
+  // The clock goes on between two readings: compare with the minute that was set
+  expect((map as any)[TIME_MANAGER_SYNC_KEY]().elapsedMinutes).toBeCloseTo(12 * 60 + 1, 1);
   expect(map.$broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: "timeState" }));
   expect(map.applySyncToClient).not.toHaveBeenCalled();
   expect(map.$applySync).not.toHaveBeenCalled();
