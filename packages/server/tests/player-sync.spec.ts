@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+import { Direction } from "@rpgjs/common";
 import { RpgPlayer } from "../src";
 
 describe("player synchronized properties", () => {
@@ -39,5 +40,19 @@ describe("player synchronized properties", () => {
     expect(player.selectedActorId).toBe(property);
     expect(player.selectedActorId()).toBe("luna");
     expect(player.snapshot().selectedActorId).toBe("luna");
+  });
+});
+
+describe("player teleport", () => {
+  test("moves the acknowledged position too, so that the client follows", async () => {
+    const player = new RpgPlayer();
+    player.map = {} as NonNullable<typeof player.map>;
+    player._lastFramePositions = { frame: 62, serverTick: 497, position: { x: 891, y: 1550, direction: Direction.Right } };
+
+    await player.teleport({ x: 853.4, y: 1512 });
+
+    expect(player._lastFramePositions).toEqual({
+      frame: 62, serverTick: 497, position: { x: 853, y: 1512, direction: Direction.Right },
+    });
   });
 });

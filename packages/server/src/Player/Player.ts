@@ -731,6 +731,15 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
         this.map.physic.teleportEntity(entity, { x: centerX, y: centerY });
       }
     }
+    // The acknowledgement sent with each packet carries this position until the next input: left as it was, it would
+    // tell the client of a player that stands still to stay where it is
+    if (this._lastFramePositions) {
+      const { position } = this._lastFramePositions;
+      this._lastFramePositions = {
+        ...this._lastFramePositions,
+        position: { ...position, x: Math.round(positions.x), y: Math.round(positions.y) },
+      };
+    }
     this.x.set(positions.x)
     this.y.set(positions.y)
     // Wait for the frame to be added before applying frames

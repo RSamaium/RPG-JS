@@ -198,4 +198,24 @@ describe("PredictionController", () => {
     const next = controller.recordInput("right", Date.now() + 2);
     expect(next.frame).toBe(3);
   });
+
+  it("accepts the corrections of the next map before the first input on it", () => {
+    let current: PredictionState<string> = { x: 0, y: 0, direction: "right" };
+    const controller = new PredictionController<string>({
+      getPhysicsTick: () => 1,
+      getCurrentState: () => current,
+      setAuthoritativeState: (state) => { current = state; },
+      correctionThreshold: 5,
+    });
+    const last = controller.recordInput("right", Date.now());
+    controller.applyServerAck({ frame: last.frame, serverTick: 900, state: { x: 0, y: 0, direction: "right" } });
+
+    controller.resetAcknowledgement();
+
+    // Teleported by the new room, which has not processed any input
+    const ack = controller.applyServerAck({ frame: 0, serverTick: 3, state: { x: 300, y: 0, direction: "right" } });
+    expect(ack.needsReconciliation).toBe(true);
+    expect(ack.acknowledgedTick).toBe(3);
+    expect(controller.recordInput("right", Date.now()).frame).toBe(last.frame + 1);
+  });
 });
