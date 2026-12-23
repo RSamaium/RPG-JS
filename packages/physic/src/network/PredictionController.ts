@@ -95,6 +95,18 @@ export class PredictionController<
     }
   }
 
+  /**
+   * Forget the last acknowledgement: the inputs are now sent to another server, such as the room of the next map.
+   *
+   * It has processed none of them and starts again from frame 0. Compared with the frame of the previous one, its
+   * corrections would look late and be ignored until the next input.
+   */
+  resetAcknowledgement(): void {
+    this.clearPendingInputs(false);
+    this.lastAckFrame = 0;
+    this.lastAckTick = 0;
+  }
+
   queueServerSnapshot(snapshot: PredictionState<DirectionType>): void {
     if (this.hasPendingInputs()) {
       this.pendingSnapshot = snapshot;

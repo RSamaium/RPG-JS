@@ -790,7 +790,7 @@ export class RpgClientEngine<T = any> {
     // the camera on the source map's coordinates until the next acknowledged step.
     if (this.awaitingTransferSpawnSync && Number.isFinite(patch?.x) && Number.isFinite(patch?.y)) {
       this.awaitingTransferSpawnSync = false;
-      this.prediction?.clearPendingInputs();
+      this.prediction?.resetAcknowledgement();
       this.pendingPredictionFrames = [];
       return { payload, serverDrivenMovement: true };
     }
