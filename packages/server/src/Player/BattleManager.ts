@@ -84,7 +84,8 @@ export function WithBattleManager<TBase extends PlayerCtor>(Base: TBase): new (.
       };
       const getParam = (player: RpgPlayer) => {
         const params = {};
-        Object.keys(self.parameters).forEach((key) => {
+        // The parameters of this fighter, not those of its opponent: only one of them may have an attack of its own
+        Object.keys((player as any).parameters ?? self.parameters).forEach((key) => {
           params[key] = finite((player as any).param[key]);
         });
         return {
