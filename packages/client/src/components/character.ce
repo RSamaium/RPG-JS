@@ -98,7 +98,7 @@
   import { fitAnimationTimeline } from "./animation-timing";
   import { RecoilSmoothing } from "./recoil-smoothing";
   import { RemoteSmoothing, resolveRemoteSmoothingOptions } from "./remote-smoothing";
-  import { resolveCharacterAnimation } from "./character-animation";
+  import { resolveCharacterAnimation, resolveShownAnimation } from "./character-animation";
   import {
     loadCachedSpriteSheetAlphaBounds,
     mergeSpriteAlphaBounds,
@@ -763,9 +763,10 @@
     };
   };
 
+  const shownAnimation = () => resolveShownAnimation(sprite.animationPlayback?.(), realAnimationName(), direction());
+
   const sheet = (graphicObject) => {
-    const playback = sprite.animationPlayback?.();
-    const playing = playback?.name ?? realAnimationName();
+    const shown = shownAnimation();
     const definition = {
       ...graphicObject,
       textures: Object.fromEntries(Object.entries(graphicObject.textures ?? {}).map(([name, texture]) => [
@@ -781,10 +782,10 @@
     };
     return {
       definition,
-      playing,
+      playing: shown.name,
       params: {
-        direction: playback?.direction ?? direction(),
-        durationMs: playback?.durationMs
+        direction: shown.direction,
+        durationMs: shown.durationMs
       },
       onFinish() {
         if (sprite.animationPlayback?.() && graphicsSignals().includes(graphicObject)) {
@@ -924,7 +925,7 @@
   const resolveTextureOptions = (graphicObject) => {
     const textures = graphicObject?.textures ?? {};
     const texture =
-      textures[sprite.animationPlayback?.()?.name ?? realAnimationName()] ??
+      textures[shownAnimation().name] ??
       textures[Animation.Stand] ??
       Object.values(textures)[0] ??
       {};
@@ -941,7 +942,7 @@
 
     try {
       const frames = typeof animations === 'function'
-        ? animations({ direction: sprite.animationPlayback?.()?.direction ?? direction() })
+        ? animations({ direction: shownAnimation().direction })
         : animations;
       if (!Array.isArray(frames)) return [];
       const firstGroup = frames[0];
