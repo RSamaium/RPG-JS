@@ -97,13 +97,15 @@
   import { getCanMoveValue } from "../utils/readPropValue";
   import { fitAnimationTimeline } from "./animation-timing";
   import { RecoilSmoothing } from "./recoil-smoothing";
+  import { OffscreenCharacter } from "../services/offscreenCharacter";
+  import { warmTexture } from "../services/textureWarmup";
   import { RemoteSmoothing, resolveRemoteSmoothingOptions } from "./remote-smoothing";
   import { resolveCharacterAnimation } from "./character-animation";
   import {
     loadCachedSpriteSheetAlphaBounds,
     mergeSpriteAlphaBounds,
     resolveTextureSourceDimensions,
-    scanSpriteSheetAlphaBounds,
+    scanSpriteSheetInBands,
   } from "./sprite-alpha-bounds";
   import {
     getKeyboardControlBind,
@@ -609,8 +611,10 @@
     client.processAction(resolveCurrentActionInput());
   };
 
+  const isOffscreen = signal(false);
+
   const visible = computed(() => {
-    if (hiddenForLocalClient()) return false;
+    if (hiddenForLocalClient() || isOffscreen()) return false;
     if (sprite.isEvent()) {
       return true
     }
@@ -996,6 +1000,7 @@
     loadingImageDimensions.add(source);
     Assets.load(source)
       .then((texture) => {
+        warmTexture(texture);
         const dimensions = resolveTextureSourceDimensions(texture);
         if (!dimensions) return;
 
@@ -1017,7 +1022,7 @@
     return source ? `${source}|${framesWidth}x${framesHeight}` : undefined;
   };
 
-  const readTexturePixels = (texture, width, height) => {
+  const createPixelReader = (texture, width, height) => {
     const resource =
       texture?.source?.resource ??
       texture?.baseTexture?.resource?.source ??
@@ -1026,16 +1031,19 @@
 
     const canvas =
       typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(width, height)
+        ? new OffscreenCanvas(width, 1)
         : typeof document !== 'undefined'
-          ? Object.assign(document.createElement('canvas'), { width, height })
+          ? Object.assign(document.createElement('canvas'), { width, height: 1 })
           : undefined;
     const context = canvas?.getContext?.('2d', { willReadFrequently: true });
     if (!context) return undefined;
 
-    context.clearRect(0, 0, width, height);
-    context.drawImage(resource, 0, 0, width, height);
-    return context.getImageData(0, 0, width, height).data;
+    return (top, rows) => {
+      // Setting its height, even to the same value, also clears the canvas
+      canvas.height = rows;
+      context.drawImage(resource, 0, -top, width, height);
+      return context.getImageData(0, 0, width, rows).data;
+    };
   };
 
   const loadAlphaBounds = (textureOptions) => {
@@ -1059,10 +1067,10 @@
       const framesHeight = Math.floor(toPositiveNumber(textureOptions?.framesHeight) ?? 1);
       if (!dimensions) return null;
       const { width, height } = dimensions;
-      const pixels = readTexturePixels(texture, width, height);
-      if (!pixels) return null;
-      return scanSpriteSheetAlphaBounds(
-        pixels,
+      const readPixels = createPixelReader(texture, width, height);
+      if (!readPixels) return null;
+      return scanSpriteSheetInBands(
+        readPixels,
         width,
         height,
         framesWidth,
@@ -1501,8 +1509,35 @@
     processMovementInput(held[held.length - 1]);
   };
 
+  const offscreenCharacter = new OffscreenCharacter();
+  let mountedElement = null;
+  mount((element) => {
+    mountedElement = element;
+    return () => { mountedElement = null; };
+  });
+
+  // Its size changes with its graphics: it is drawn a moment, then measured again
+  effect(() => {
+    graphicsSignals();
+    imageDimensions();
+    resolvedEventComponents();
+    offscreenCharacter.remeasure();
+  });
+
+  // A character out of the screen is not drawn (`hideOffscreenCharacters` of the client config)
+  const updateOffscreen = () => {
+    const instance = mountedElement?.componentInstance;
+    const view = mountedElement?.props.context?.viewport?.getVisibleBounds?.();
+    const alwaysDrawn = client.globalConfig?.hideOffscreenCharacters === false || isMe() || shouldFollowCamera();
+    const next = !instance || instance.destroyed || !view || alwaysDrawn
+      ? offscreenCharacter.show()
+      : offscreenCharacter.update(instance.x, instance.y, view, () => instance.getLocalBounds());
+    if (next !== isOffscreen()) isOffscreen.set(next);
+  };
+
   tick(() => {
     processHeldKeyboardDiagonal();
+    updateOffscreen();
     hooks.callHooks("client-sprite-onUpdate").subscribe()
   })
 </script>

@@ -145,7 +145,8 @@
               "advanced/cloudflare-server-production",
               "advanced/latency-simulation",
               "advanced/packet-loss-simulation",
-              "advanced/remote-smoothing"
+              "advanced/remote-smoothing",
+              "advanced/offscreen-characters"
             ]
           }
         ]

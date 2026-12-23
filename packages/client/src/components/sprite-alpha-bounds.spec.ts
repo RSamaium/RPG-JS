@@ -4,6 +4,7 @@ import {
   mergeSpriteAlphaBounds,
   resolveTextureSourceDimensions,
   scanSpriteSheetAlphaBounds,
+  scanSpriteSheetInBands,
 } from "./sprite-alpha-bounds";
 
 describe("sprite alpha bounds", () => {
@@ -86,5 +87,29 @@ describe("sprite alpha bounds", () => {
       width: 20,
       height: 22,
     });
+  });
+
+  test("finds the same bounds when the sheet is read in bands", async () => {
+    const [width, height] = [6, 1200];
+    const pixels = new Uint8ClampedArray(width * height * 4);
+    for (let i = 3; i < pixels.length; i += 4 * 7) pixels[i] = 255;
+    pixels.fill(0, 300 * width * 4, 400 * width * 4);
+    const read = vi.fn((top: number, rows: number) =>
+      pixels.subarray(top * width * 4, (top + rows) * width * 4),
+    );
+
+    const bounds = await scanSpriteSheetInBands(read, width, height, 2, 12);
+
+    expect(bounds).toEqual(scanSpriteSheetAlphaBounds(pixels, width, height, 2, 12));
+    expect(bounds?.[6]).toBeNull();
+    expect(read).toHaveBeenCalledTimes(6);
+  });
+
+  test("scans the next sheet after a sheet that cannot be read", async () => {
+    const failed = scanSpriteSheetInBands(() => { throw new Error("cross-origin"); }, 4, 4, 1, 1);
+    const next = scanSpriteSheetInBands(() => new Uint8ClampedArray(64).fill(255), 4, 4, 1, 1);
+
+    await expect(failed).rejects.toThrow("cross-origin");
+    expect(await next).toEqual([{ left: 0, top: 0, right: 4, bottom: 4, width: 4, height: 4 }]);
   });
 });
