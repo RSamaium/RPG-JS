@@ -1413,7 +1413,8 @@
       (controls) => client.setKeyboardControls(controls)
     );
 
-    effect(() => {
+    // Created after the setup, these effects are not released with the component
+    const cameraFollow = effect(() => {
       const followRevision = client.cameraFollowRevision();
       if (!shouldFollowCamera()) {
         appliedCameraFollowRevision = null;
@@ -1443,7 +1444,7 @@
       appliedCameraFollowRevision = appliedCameraFollowOwnership ? followRevision : null;
     })
 
-    effect(() => {
+    const cameraPosition = effect(() => {
       if (!shouldFollowCamera() || !ownsCameraFollow(appliedCameraFollowOwnership)) return;
       const viewport = element.props.context?.viewport;
       if (!viewport || !element.componentInstance) return;
@@ -1451,6 +1452,8 @@
     })
 
     return () => {
+      cameraFollow.subscription.unsubscribe();
+      cameraPosition.subscription.unsubscribe();
       controlsSubscription?.unsubscribe();
       if (ownsCameraFollowRevision(appliedCameraFollowRevision, client.cameraFollowRevision())) {
         clearCameraFollowPlugins(element.props.context?.viewport, appliedCameraFollowOwnership);
