@@ -81,3 +81,52 @@ describe('held mobile joystick', () => {
     replacement.destroy();
   });
 });
+
+describe('mobile buttons', () => {
+  async function setupButtons(options: any) {
+    document.body.innerHTML = '<div id="root"></div>';
+    const applyControl = vi.fn();
+    state.engine = { activeKeyboardControls: signal({ applyControl }) };
+    const buttons: Record<string, any> = {};
+    const Stub = (props: any) => { buttons[props.controlName] = props; return h(Container); };
+    const names = ['action', 'back', 'dash', 'heavy'];
+    root = await TestBed.createComponent(Mobile, { data: signal({
+      joystick: false,
+      components: { buttons: Object.fromEntries(names.map((name) => [name, Stub])) },
+      ...options,
+    }) });
+    await vi.waitFor(() => expect(Object.keys(buttons).length).toBeGreaterThan(0));
+    return { buttons, applyControl };
+  }
+  const lift = (pointerId: number) => window.dispatchEvent(Object.assign(new Event('pointerup'), { pointerId }));
+
+  it('releases a held button when the finger is lifted outside of it', async () => {
+    const { buttons, applyControl } = await setupButtons({ buttons: { heavy: true } });
+    const heavy = buttons.chargedAttack;
+    heavy.pressDown({ pointerId: 7 });
+    await heavy.controls.applyControl('chargedAttack', true);
+    lift(3); // the thumb of the joystick
+    expect(applyControl.mock.calls).toEqual([['chargedAttack', true]]);
+    lift(7);
+    expect(applyControl.mock.calls).toEqual([['chargedAttack', true], ['chargedAttack', false]]);
+    lift(7);
+    expect(applyControl).toHaveBeenCalledTimes(2);
+  });
+
+  it('releases only once when the button reports the end too', async () => {
+    const { buttons, applyControl } = await setupButtons({ buttons: { dash: true } });
+    const { dash } = buttons;
+    dash.pressDown({ pointerId: 1 });
+    await dash.controls.applyControl('dash', true);
+    await dash.controls.applyControl('dash', false);
+    lift(1);
+    await dash.controls.applyControl('dash');
+    expect(applyControl.mock.calls).toEqual([['dash', true], ['dash', false]]);
+  });
+
+  it('shows an icon in place of the letter', async () => {
+    const { buttons } = await setupButtons({ buttons: { action: { icon: () => '' } } });
+    expect(buttons.action.text).toBe('');
+    expect(buttons.back.text).toBe('B');
+  });
+});
