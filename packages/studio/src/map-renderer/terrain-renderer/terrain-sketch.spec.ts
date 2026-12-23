@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import type { StudioTerrainRenderData } from "../types";
+import type { StudioTerrainControlTexture, StudioTerrainMorphologyFeature, StudioTerrainRenderData } from "../types";
 import { findDrawnBounds, StudioTerrainChunkPainter } from "./terrain-chunk-painter";
 import { paintTerrainSketch } from "./terrain-sketch";
 
@@ -89,7 +89,7 @@ describe("findDrawnBounds", () => {
 describe("the terrains of a chunk", () => {
   // Terrain 0 on the left half, terrain 2 on the right one
   const control = { ...pixels(4, 2, [0, 0, 2, 2, 0, 0, 2, 2].flatMap((index) => [index, 0, 0, 255])), key: "control" };
-  const layer = { source: "control.png", width: 400, height: 200, palette: ["red", "green", "blue"] };
+  const layer = { source: "control.png", width: 400, height: 200, palette: ["red", "green", "blue"] } as unknown as StudioTerrainControlTexture;
 
   class Painter extends StudioTerrainChunkPainter {
     built: number[] = [];
@@ -117,5 +117,67 @@ describe("the terrains of a chunk", () => {
     painter.mask(0, { ...bounds, x: 100 });
     painter.mask(0, { ...bounds, x: 100 }, { ...control });
     expect(painter.built).toEqual([0, 0, 0]);
+  });
+});
+
+describe("the masks of a large hole", () => {
+  const street = (points: Array<{ x: number; y: number }>, params = {}) =>
+    ({ id: "street", kind: "hole", params: { depth: 3, ...params }, strokes: [{ radius: 100, points }] }) as unknown as StudioTerrainMorphologyFeature;
+  const data = { width: 4000, height: 3000, tileSize: 48 } as StudioTerrainRenderData;
+  const chunk = { x: 1536, y: 768, width: 768, height: 768 };
+
+  class Painter extends StudioTerrainChunkPainter {
+    area = (feature: StudioTerrainMorphologyFeature, bounds: typeof chunk) => {
+      this.morphologyClipBounds = bounds;
+      return this.getMorphologyArea(data, feature);
+    };
+  }
+
+  it("are only as large as what the chunk needs", () => {
+    const area = new Painter().area(street([{ x: 0, y: 100 }, { x: 4000, y: 2900 }]), chunk)!;
+    expect(area.x).toBeLessThan(chunk.x - 60);
+    expect(area.y).toBeLessThan(chunk.y - 60);
+    expect(area.width).toBeLessThan(1000);
+    expect(area.height).toBeLessThan(1000);
+  });
+
+  it("are the whole hole when it is small, or when it is filled: its level is read from its shape", () => {
+    const painter = new Painter();
+    expect(painter.area(street([{ x: 1700, y: 900 }, { x: 1900, y: 1000 }]), chunk)).toBeNull();
+    expect(painter.area(street([{ x: 0, y: 100 }, { x: 4000, y: 2900 }], { fillHeight: 40 }), chunk)).toBeNull();
+  });
+
+  it("draw the strokes near the chunk where they are in the whole hole", () => {
+    const stamps = (area: typeof chunk | null) => {
+      const drawn: string[] = [];
+      let moved = [0, 0];
+      const painter = new (class extends StudioTerrainChunkPainter {
+        build = () => this.buildTerrainMorphologyMask(data, street([{ x: 200, y: 1500 }, { x: 3800, y: 1500 }]), area);
+        protected override drawStructuredTerrainMorphologyStamp(_: unknown, x: number, y: number) {
+          drawn.push(`${Math.round(x)},${Math.round(y)}`);
+        }
+        protected override createCanvasBuffer(width: number, height: number) {
+          const buffer = super.createCanvasBuffer(width, height);
+          const pixels = new Uint8ClampedArray(buffer.canvas.width * buffer.canvas.height * 4).fill(255);
+          return {
+            canvas: { width: buffer.canvas.width, height: buffer.canvas.height, getContext: () => ({ getImageData: () => ({ data: pixels }) }) },
+            ctx: { save() {}, restore() {}, setTransform() {}, translate: (x: number, y: number) => void (moved = [x, y]) },
+          } as never;
+        }
+      })();
+      const mask = painter.build()!;
+      return { drawn, moved, mask };
+    };
+    const whole = stamps(null);
+    const area = { x: 1400, y: 1300, width: 900, height: 400 };
+    const near = stamps(area);
+
+    expect(whole.moved).toEqual([0, 0]);
+    expect(near.moved).toEqual([whole.mask.bounds.x - area.x, whole.mask.bounds.y - area.y]);
+    expect([near.mask.canvas.width, near.mask.canvas.height]).toEqual([900, 400]);
+    // The same stamps, at the same place of the hole, without the far ones.
+    expect(near.drawn.length).toBeGreaterThan(0);
+    expect(near.drawn.length).toBeLessThan(whole.drawn.length);
+    expect(whole.drawn).toEqual(expect.arrayContaining(near.drawn));
   });
 });
