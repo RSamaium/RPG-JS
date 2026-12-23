@@ -33,6 +33,7 @@ import { setStudioMediaPreload, waitForStudioMediaPreload } from "./startup-prel
 import { collectMediaIds, warmUpStartupData } from "./startup-warmup";
 import { keepStudioApiAnswers } from "./data-provider/http-game-data-provider";
 import { TerrainWorkerClient } from "./map-renderer/terrain-renderer/terrain-worker-client";
+import { getMaxTerrainLanes } from "./map-renderer/terrain-renderer/terrain-worker-lanes";
 import { beginStudioMapLoading, waitForStudioMapReady } from "./studio-map-readiness";
 
 interface GlobalConfig {
@@ -275,7 +276,7 @@ export default (config: StudioGameModuleConfig) => {
     engine: {
       async onStart(engine: RpgClientEngine<any>) {
         // Boot the terrain workers now: they parse their code while the project and the hero load.
-        TerrainWorkerClient.warm();
+        TerrainWorkerClient.warm(getMaxTerrainLanes() + 1);
         const gui = inject(RpgGui);
 
         await new Promise((resolve) => setTimeout(resolve, 20));

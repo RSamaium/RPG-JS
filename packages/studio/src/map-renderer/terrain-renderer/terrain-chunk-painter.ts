@@ -11,6 +11,7 @@ import {
   type TerrainPresetRenderer,
 } from "@rpgjs/render-map2d";
 import { createCanvasElement } from "../canvas-env";
+import { paintTerrainSketch } from "./terrain-sketch";
 import { createRockFacePixels, renderRockFacePixels } from "./rock-face-pattern";
 import {
   STUDIO_TERRAIN_TILE_SIZE,
@@ -217,6 +218,8 @@ export interface StudioTerrainChunkRendererOptions {
   viewportBounds?: StudioViewportBounds | null;
   /** Extra world pixels rasterized around the current viewport. */
   viewportMargin?: number;
+  /** The bounds are painted ahead, for later: what is seen stays the last viewport given without this option. */
+  background?: boolean;
 }
 
 export function decodeTerrainControlRegion(
@@ -600,23 +603,33 @@ export function getTerrainMorphologyLocalMaskBounds(
   const data = mask.canvas.getContext("2d", { willReadFrequently: true })?.getImageData(0, 0, mask.canvas.width, mask.canvas.height).data;
   if (!data) return null;
 
-  let minX = mask.canvas.width;
-  let minY = mask.canvas.height;
+  return findDrawnBounds(data, mask.canvas.width, mask.canvas.height);
+}
+
+/** Bounds of what is not transparent, read from the edges: the mask of a long street covers the whole map. */
+export function findDrawnBounds(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number
+): { maxX: number; maxY: number; minX: number; minY: number } | null {
+  const alphaAt = (pixel: number) => data[pixel * 4 + 3]!;
+  const count = width * height;
+  let first = 0;
+  while (first < count && alphaAt(first) === 0) first += 1;
+  if (first === count) return null;
+  let last = count - 1;
+  while (alphaAt(last) === 0) last -= 1;
+
+  const minY = Math.floor(first / width);
+  const maxY = Math.floor(last / width);
+  let minX = width;
   let maxX = -1;
-  let maxY = -1;
-
-  for (let y = 0; y < mask.canvas.height; y += 1) {
-    for (let x = 0; x < mask.canvas.width; x += 1) {
-      const alpha = data[(y * mask.canvas.width + x) * 4 + 3];
-      if (alpha === 0) continue;
-      minX = Math.min(minX, x);
-      minY = Math.min(minY, y);
-      maxX = Math.max(maxX, x);
-      maxY = Math.max(maxY, y);
-    }
+  for (let y = minY; y <= maxY; y += 1) {
+    const row = y * width;
+    for (let x = 0; x < minX; x += 1) if (alphaAt(row + x) !== 0) minX = x;
+    for (let x = width - 1; x > maxX; x -= 1) if (alphaAt(row + x) !== 0) maxX = x;
   }
-
-  return maxX < 0 || maxY < 0 ? null : { maxX, maxY, minX, minY };
+  return { maxX, maxY, minX, minY };
 }
 
 export function resolveTerrainHoleFillGeometry(
@@ -1638,6 +1651,7 @@ export class StudioTerrainChunkPainter {
   protected liquidPaletteCache = new Map<string, TerrainLiquidPalette | null>();
   protected liquidSurfaceCache = new WeakMap<StudioTerrainMorphologyFeature, { mask: TerrainMorphologyMaskBuffer; smoothedMask: TerrainMorphologyMaskBuffer; fillMask: TerrainMorphologyMaskBuffer; geometry: ReturnType<typeof resolveTerrainMorphologyLiquidGeometry> } | null>();
   protected liquidContactVersion = "";
+  protected controlArea: { key: string; buffer: ImageBuffer; paletteIndexes: Set<number>; masks: Map<number, HTMLCanvasElement> } | null = null;
 
   /** @internal Samples only an element's bounds; shares cached morphology masks. */
   async createLiquidContactRegion(data: StudioTerrainRenderData, bounds: StudioTerrainRenderBounds): Promise<ElementLiquidRegion | null> {
@@ -1788,8 +1802,20 @@ export class StudioTerrainChunkPainter {
     return { canvas, water: this.computeWaterOverlayData(data, controlImage, bounds, canvas) };
   }
 
+  /** The whole terrain, small, in its mean colours (see `paintTerrainSketch`). */
+  paintSketch(
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    controlImage: HTMLImageElement | null
+  ): HTMLCanvasElement | null {
+    const atlas = image ? this.getImageBuffer(data.sourceTexture, image) : null;
+    if (!atlas) return null;
+    return paintTerrainSketch(data, atlas, data.terrainControl ? this.getTerrainControlBuffer(data.terrainControl, controlImage) : null);
+  }
+
   /** @internal Drops the morphology caches; the worker calls it when it receives new terrain data. */
   resetRenderCaches(): void {
+    this.controlArea = null;
     this.patternCache.clear();
     this.resetMorphologyRenderCaches();
   }
@@ -1957,6 +1983,7 @@ export class StudioTerrainChunkPainter {
     const composites: Array<{ pixels: Uint8ClampedArray; mask: Uint8ClampedArray }> = [];
 
     for (const layer of layers) {
+      if (!this.getControlArea(controlBuffer, control, renderBounds).paletteIndexes.has(layer.paletteIndex)) continue;
       const rawMask = this.buildTerrainControlRawMask(controlBuffer, control, layer.paletteIndex, renderBounds);
       const softMask = this.buildTerrainControlMaskFromRaw(rawMask, layer.blendRadius);
       this.applyHardTerrainControlCutouts(softMask, controlBuffer, control, data.asset, layers, layer, renderBounds);
@@ -1973,7 +2000,8 @@ export class StudioTerrainChunkPainter {
       });
     }
 
-    if (composites.length === 0) return false;
+    // No terrain is painted here: there is nothing to draw.
+    if (composites.length === 0) return true;
 
     const output = this.createCanvasBuffer(width, height);
     const imageData = output.ctx.createImageData(width, height);
@@ -2108,7 +2136,49 @@ export class StudioTerrainChunkPainter {
     context.restore();
   }
 
+  /** The terrains found in an area of the control texture, and their masks. The last area is kept: a chunk asks for the same one many times. */
+  protected getControlArea(
+    controlBuffer: ImageBuffer,
+    control: StudioTerrainControlTexture,
+    bounds: { x: number; y: number; width: number; height: number }
+  ): { paletteIndexes: Set<number>; masks: Map<number, HTMLCanvasElement> } {
+    const key = [bounds.x, bounds.y, bounds.width, bounds.height, control.width, control.height].join();
+    if (this.controlArea?.buffer === controlBuffer && this.controlArea.key === key) return this.controlArea;
+    const scaleX = controlBuffer.width / Math.max(1, control.width);
+    const scaleY = controlBuffer.height / Math.max(1, control.height);
+    const left = clampInteger(Math.floor(bounds.x * scaleX), 0, controlBuffer.width - 1);
+    const right = clampInteger(Math.floor((bounds.x + bounds.width) * scaleX), 0, controlBuffer.width - 1);
+    const top = clampInteger(Math.floor(bounds.y * scaleY), 0, controlBuffer.height - 1);
+    const bottom = clampInteger(Math.floor((bounds.y + bounds.height) * scaleY), 0, controlBuffer.height - 1);
+    const paletteIndexes = new Set<number>();
+    for (let y = top; y <= bottom; y += 1) {
+      for (let x = left; x <= right; x += 1) {
+        const offset = (y * controlBuffer.width + x) * 4;
+        if (controlBuffer.data[offset + 3]! > 0) {
+          paletteIndexes.add(controlBuffer.data[offset]! + controlBuffer.data[offset + 1]! * 256);
+        }
+      }
+    }
+    this.controlArea = { key, buffer: controlBuffer, paletteIndexes, masks: new Map() };
+    return this.controlArea;
+  }
+
   protected buildTerrainControlRawMask(
+    controlBuffer: ImageBuffer,
+    control: StudioTerrainControlTexture,
+    paletteIndex: number,
+    bounds: { x: number; y: number; width: number; height: number }
+  ): HTMLCanvasElement {
+    const { masks } = this.getControlArea(controlBuffer, control, bounds);
+    let mask = masks.get(paletteIndex);
+    if (!mask) {
+      mask = this.readTerrainControlMask(controlBuffer, control, paletteIndex, bounds);
+      masks.set(paletteIndex, mask);
+    }
+    return mask;
+  }
+
+  protected readTerrainControlMask(
     controlBuffer: ImageBuffer,
     control: StudioTerrainControlTexture,
     paletteIndex: number,
@@ -2221,6 +2291,7 @@ export class StudioTerrainChunkPainter {
     bounds: { x: number; y: number; width: number; height: number }
   ): void {
     for (const layer of layers) {
+      if (!this.getControlArea(controlBuffer, control, bounds).paletteIndexes.has(layer.paletteIndex)) continue;
       const rawMask = this.buildTerrainControlRawMask(controlBuffer, control, layer.paletteIndex, bounds);
       const maskPixels = rawMask.getContext("2d", { willReadFrequently: true })
         ?.getImageData(0, 0, rawMask.width, rawMask.height).data;

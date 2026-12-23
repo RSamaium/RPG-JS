@@ -36,28 +36,40 @@ let terrainRenderer = new StudioTerrainChunkRenderer(terrainWorld)
 let renderSerial = 0
 let lastCullKey = ""
 let readyMapData = null
+let destroyed = false
 
 const renderTerrain = async (viewportBounds = getPixiLocalViewportBounds(engine, terrainWorld)) => {
   const mapData = readValue(data)
   if (!mapData) return
   const currentSerial = ++renderSerial
-  await terrainRenderer.renderMap(mapData, {
+  const options = {
     debugCollisions: readValue(debugCollisions) === true,
     splitWallForeground: readValue(splitWallForeground) === true,
-    streamUpdate: mapData.terrainRenderData?.streamUpdate,
+    streamUpdate: mapData.terrainRenderData?.streamUpdate
+  }
+  await terrainRenderer.renderMap(mapData, {
+    ...options,
     viewportBounds,
-    viewportMargin: TERRAIN_CULL_MARGIN
+    // The map is shown as soon as what is seen is painted: what is around it comes after.
+    viewportMargin: readyMapData ? TERRAIN_CULL_MARGIN : 0
   })
+  // The camera may have moved to the hero since the terrain was asked for: what counts is what is seen now.
+  if (
+    !destroyed &&
+    readyMapData !== mapData &&
+    readValue(data) === mapData &&
+    terrainRenderer.isPainted(mapData, getPixiLocalViewportBounds(engine, terrainWorld))
+  ) {
+    readyMapData = mapData
+    await waitForPresentedFrame()
+    if (destroyed) return
+    markStudioMapReady()
+  }
   if (currentSerial !== renderSerial) {
     return
   }
   terrainRenderer.updateChunkVisibility(viewportBounds, TERRAIN_CULL_MARGIN)
-  if (readyMapData !== mapData) {
-    await waitForPresentedFrame()
-    if (currentSerial !== renderSerial) return
-    readyMapData = mapData
-    markStudioMapReady()
-  }
+  void terrainRenderer.paintAround(mapData, options)
 }
 
 effect(() => {
@@ -94,6 +106,7 @@ function updateTerrainCulling() {
 }
 
 function destroyTerrainRenderer() {
+  destroyed = true
   renderSerial += 1
   lastCullKey = ""
   readyMapData = null

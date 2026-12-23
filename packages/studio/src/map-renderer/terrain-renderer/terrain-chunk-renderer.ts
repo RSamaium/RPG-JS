@@ -14,6 +14,7 @@ import {
 } from "@rpgjs/render-map2d";
 import { buildStudioTerrainCollisionPolygons } from "../collision-polygons";
 import { TerrainWorkerClient } from "./terrain-worker-client";
+import { resolveTerrainAround, TerrainWorkerLanes } from "./terrain-worker-lanes";
 import { createTerrainWaterGpuOverlay, type TerrainWaterGpuOverlay } from "./terrain-water-shader";
 import { createCanvasElement } from "../canvas-env";
 import { createRockFacePixels, renderRockFacePixels } from "./rock-face-pattern";
@@ -382,6 +383,8 @@ export function setStudioTerrainChunkSize(size: number | undefined): void {
   chunkSizeOverride = size !== undefined && Number.isFinite(size) && size > 0 ? Math.round(size) : undefined;
 }
 
+const CHUNK_APPEAR_MS = 160;
+
 export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   private readonly world: PixiContainer;
   private readonly chunkSize: number;
@@ -395,7 +398,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   private viewportMargin = 0;
   private waterCursor = 0;
   private waterAnimationElapsed = 0;
-  private worker: TerrainWorkerClient | null = null;
+  private worker: TerrainWorkerLanes | null = null;
   private workerDisabled = false;
   private chunkTokenCounter = 0;
   private chunkTokens = new Map<string, number>();
@@ -403,6 +406,17 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   private renderedSignatures = new Map<string, string>();
   private paintRequests = new Map<string, { signature: string; promise: Promise<{ canvas: HTMLCanvasElement; water: TerrainWaterOverlayData | null }> }>();
   private workerData: StudioTerrainRenderData | null = null;
+  /** Chunks asked for and not painted yet: a more recent stream update takes them over. */
+  private unpaintedKeys = new Set<string>();
+  /** The whole map in its mean colours, under the chunks that are not painted yet. */
+  private sketch: Sprite | null = null;
+  private sketchVersion = "";
+  /** Chunks painted after the map was shown: they appear gently. */
+  private appearing = new Set<{ nodes: Array<[PixiContainer, number]>; shown: number }>();
+  private shownVersion = "";
+  private wholeMapChunkCount = 0;
+  /** Chunks this device could not paint (no canvas left): the map is shown without them. */
+  private readonly skippedKeys = new Set<string>();
 
   constructor(world: PixiContainer, options: StudioTerrainChunkRendererOptions = {}) {
     super();
@@ -421,6 +435,8 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     const configuration = `debug:${debugCollisions}|chunk:${this.chunkSize}|splitWall:${splitWallForeground}`;
     const version = `${data.version}|${configuration}`;
     const streamUpdate = options.streamUpdate ?? data.streamUpdate ?? null;
+    const view = options.background ? this.viewportBounds : options.viewportBounds ?? this.viewportBounds;
+    const viewMargin = options.background ? this.viewportMargin : options.viewportMargin ?? this.viewportMargin;
     const viewportKeys = !streamUpdate && options.viewportBounds
       ? this.collectChunkKeys([
           expandBounds(options.viewportBounds, Math.max(0, options.viewportMargin ?? 0)),
@@ -432,7 +448,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
       this.chunks.size > 0 &&
       (!viewportKeys || [...viewportKeys].every((key) => this.chunks.has(key)))
     ) {
-      this.updateChunkVisibility(options.viewportBounds ?? this.viewportBounds, options.viewportMargin ?? this.viewportMargin);
+      this.updateChunkVisibility(view, viewMargin);
       return;
     }
     if (
@@ -481,26 +497,35 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
         if (this.chunks.has(key)) nextKeys.delete(key);
       }
     }
+    if (streamUpdate) {
+      for (const key of this.unpaintedKeys) if (activeKeys!.has(key)) nextKeys.add(key);
+    }
+    this.unpaintedKeys = new Set(nextKeys);
     const collisions = debugCollisions ? buildStudioTerrainCollisionPolygons(map) : [];
 
     if (previousVersion !== version || streamUpdate) {
       this.resetMorphologyRenderCaches();
       this.workerData = null;
+      this.skippedKeys.clear();
     }
     const orderedKeys = this.sortChunkKeysByDistance(
       [...nextKeys],
       data,
-      options.viewportBounds ?? this.viewportBounds
+      view
     );
+    this.wholeMapChunkCount = this.collectAllChunkKeys(data).size;
     // A chunk is painted for one state of the terrain. A newer call neither repeats a chunk already on its
     // way for that state nor throws away its result: it only drops a result a newer request for the chunk replaced.
     const signature = `${version}|${this.streamRevision}|${this.streamGeneration}`;
+    for (const [key, asked] of this.paintRequests) if (asked.signature !== signature) this.paintRequests.delete(key);
     const isStale = () => this.destroyed || this.renderVersion !== version;
     const pending: Promise<void>[] = [];
     const wantsPaint = (candidate: string) =>
       !(activeKeys && !activeKeys.has(candidate)) && this.inflightChunks.get(candidate)?.signature !== signature;
     let renderedChunkCount = 0;
     for (let index = 0; index < orderedKeys.length; index += 1) {
+      // What is seen now goes first: a newer request asks again for what it still needs.
+      if (!streamUpdate && requestSerial !== this.renderRequestSerial) return;
       const key = orderedKeys[index]!;
       if (activeKeys && !activeKeys.has(key)) {
         const previous = this.chunks.get(key);
@@ -508,10 +533,14 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
           this.destroyChunk(previous);
           this.chunks.delete(key);
         }
+        this.unpaintedKeys.delete(key);
         continue;
       }
       // Already drawn for this very state by another render: nothing to paint again.
-      if (this.chunks.has(key) && this.renderedSignatures.get(key) === signature) continue;
+      if (this.chunks.has(key) && this.renderedSignatures.get(key) === signature) {
+        this.unpaintedKeys.delete(key);
+        continue;
+      }
       const inflight = this.inflightChunks.get(key);
       if (inflight?.signature === signature) {
         // Already on its way for this state: this call is done only once it has arrived.
@@ -531,13 +560,15 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
               this.worker.setData(data, collisions, splitWallForeground);
               this.workerData = data;
             }
-            // The worker paints the next chunk while this thread builds the sprite of the one that has just arrived.
-            const nextKey = orderedKeys[index + 1];
+            // The workers paint the next chunks while this thread builds the sprite of the one that has just arrived.
             const current = this.askWorkerToPaint(key, bounds, signature);
-            if (nextKey !== undefined && wantsPaint(nextKey)) {
+            for (const nextKey of orderedKeys.slice(index + 1, index + 1 + this.worker.ahead)) {
+              if (!wantsPaint(nextKey)) continue;
               this.askWorkerToPaint(nextKey, this.getChunkBounds(nextKey, data), signature).catch(() => undefined);
             }
+            if (!streamUpdate) void this.laySketch(data, version);
             painted = await current;
+            this.paintRequests.delete(key);
           } catch {
             // No worker for this page (blocked, cloning failed...): paint here, as before.
             this.disableWorker();
@@ -555,11 +586,16 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
             collisions,
             splitWallForeground
           );
-          if (!painted) continue;
+          if (!painted) {
+            this.skippedKeys.add(key);
+            this.unpaintedKeys.delete(key);
+            continue;
+          }
         }
         if (this.chunkTokens.get(key) !== token) continue;
         this.renderChunk(key, data, bounds, painted);
         this.renderedSignatures.set(key, signature);
+        this.unpaintedKeys.delete(key);
         renderedChunkCount += 1;
       } finally {
         if (this.chunkTokens.get(key) === token) this.inflightChunks.delete(key);
@@ -586,7 +622,68 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
       }
     }
 
-    this.updateChunkVisibility(options.viewportBounds ?? this.viewportBounds, options.viewportMargin ?? this.viewportMargin);
+    this.shownVersion = version;
+    if (this.chunks.size >= this.wholeMapChunkCount) this.dropSketch();
+    this.updateChunkVisibility(view, viewMargin);
+  }
+
+  /**
+   * Paints what is around the view once the view is painted, so that no hole is seen when the camera moves or zooms
+   * out. A map whose chunk size was set (see `setStudioTerrainChunkSize`) is edited: all of it is painted.
+   */
+  async paintAround(map: any, options: StudioTerrainChunkRendererOptions = {}): Promise<void> {
+    const data = map?.terrainRenderData;
+    if (this.destroyed || !this.viewportBounds || !isStudioTerrainRenderData(data)) return;
+    if (options.streamUpdate ?? data.streamUpdate) return;
+    await this.renderMap(map, {
+      ...options,
+      background: true,
+      viewportBounds: resolveTerrainAround(this.viewportBounds, data, chunkSizeOverride !== undefined),
+      viewportMargin: 0,
+    });
+  }
+
+  /** Whether every chunk in the bounds is painted. What a streamed map has not disclosed is not waited for. */
+  isPainted(map: any, bounds: TerrainViewportBounds | null): boolean {
+    const data = map?.terrainRenderData;
+    if (!bounds || !isStudioTerrainRenderData(data)) return true;
+    const keys = this.collectChunkKeys([bounds], data);
+    const active = data.streamUpdate ? this.collectChunkKeys(data.streamUpdate.activeRegions, data) : keys;
+    return [...keys].every((key) => this.chunks.has(key) || this.skippedKeys.has(key) || !active.has(key));
+  }
+
+  /** Lays the sketch of the map under its chunks, once for each state of the terrain. */
+  private async laySketch(data: StudioTerrainRenderData, version: string): Promise<void> {
+    if (!this.worker || this.sketchVersion === version) return;
+    this.sketchVersion = version;
+    this.dropSketch();
+    const painted = await this.worker.sketch().catch(() => null);
+    if (!painted || this.destroyed || this.sketchVersion !== version || this.chunks.size >= this.wholeMapChunkCount) return;
+    const sprite = new Sprite(Texture.from(painted.canvas));
+    sprite.width = data.width;
+    sprite.height = data.height;
+    sprite.zIndex = -1;
+    sprite.eventMode = "none";
+    sprite.label = "StudioTerrain:sketch";
+    this.sketch = sprite;
+    this.world.addChild(sprite);
+  }
+
+  private dropSketch(): void {
+    // A chunk that is still appearing shows what is under it.
+    if (!this.sketch || this.appearing.size > 0) return;
+    this.sketch.destroy({ texture: true, textureSource: true });
+    this.sketch = null;
+  }
+
+  private updateAppearing(deltaMs: number): void {
+    if (this.appearing.size === 0) return;
+    for (const chunk of this.appearing) {
+      chunk.shown = Math.min(1, chunk.shown + deltaMs / CHUNK_APPEAR_MS);
+      for (const [node, alpha] of chunk.nodes) if (!node.destroyed) node.alpha = alpha * chunk.shown;
+      if (chunk.shown >= 1) this.appearing.delete(chunk);
+    }
+    if (this.chunks.size >= this.wholeMapChunkCount) this.dropSketch();
   }
 
   private collectAllChunkKeys(data: StudioTerrainRenderData): Set<string> {
@@ -659,16 +756,16 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     const promise = this.worker!.paint(bounds);
     const entry = { signature, promise };
     this.paintRequests.set(key, entry);
-    const forget = () => {
+    // Kept until the chunk is drawn: a chunk asked ahead is not painted again when the camera moves meanwhile.
+    promise.catch(() => {
       if (this.paintRequests.get(key) === entry) this.paintRequests.delete(key);
-    };
-    promise.then(forget, forget);
+    });
     return promise;
   }
 
-  private getWorker(): TerrainWorkerClient | null {
+  private getWorker(): TerrainWorkerLanes | null {
     if (this.worker || this.workerDisabled) return this.worker;
-    this.worker = TerrainWorkerClient.create();
+    this.worker = TerrainWorkerLanes.create(() => TerrainWorkerClient.create());
     if (!this.worker) this.workerDisabled = true;
     return this.worker;
   }
@@ -743,6 +840,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   update(deltaTime: number): void {
     if (this.destroyed) return;
     const safeDelta = clampNumber(Number(deltaTime) || 16.67, 0, 120) / 1000;
+    this.updateAppearing(safeDelta * 1000);
 
     // The water drawn by a shader moves on every frame: a frame is only a few uniforms.
     for (const chunk of this.chunks.values()) {
@@ -816,6 +914,8 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
       this.destroyChunk(chunk);
     }
     this.chunks.clear();
+    this.appearing.clear();
+    this.dropSketch();
     this.patternCache.clear();
     this.imageBufferCache.clear();
     this.viewportBounds = null;
@@ -924,6 +1024,13 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     }
     if (waterOverlay) {
       this.world.addChild(waterOverlay.sprite);
+    }
+    if (!previous && this.shownVersion === this.renderVersion) {
+      const nodes = [sprite, ...(waterOverlay ? [waterOverlay.sprite] : [])].map(
+        (node): [PixiContainer, number] => [node, node.alpha]
+      );
+      for (const [node] of nodes) node.alpha = 0;
+      this.appearing.add({ nodes, shown: 0 });
     }
 
     this.chunks.set(key, {

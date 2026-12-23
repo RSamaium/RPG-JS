@@ -112,6 +112,15 @@ export class TerrainWorkerClient {
     });
   }
 
+  /** Paints the whole terrain small, in its mean colours (see `paintTerrainSketch`). */
+  sketch(): Promise<TerrainWorkerPainted> {
+    const requestId = this.nextRequestId++;
+    return new Promise((resolve, reject) => {
+      this.track(requestId, resolve, reject);
+      this.worker.postMessage({ type: "sketch", requestId } satisfies TerrainWorkerRequest);
+    });
+  }
+
   /** Paints the wall occlusion or the wall shadow slices of a terrain. */
   paintWalls(
     data: StudioTerrainRenderData,
