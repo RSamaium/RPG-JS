@@ -85,6 +85,7 @@ let fixture: TestingFixture;
         id: "test-map",
         file: "",
       },
+      { id: "other-map", file: "" },
     ],
     database: {
       TestPotion: TestPotion,
@@ -790,5 +791,43 @@ describe("Item Management - Edge Cases", () => {
     expect(player.getItem("TestPotion")?.quantity()).toBe(3);
     expect(player.getItem("TestSword")?.quantity()).toBe(1);
     expect(player.getItem("TestArmor")?.quantity()).toBe(2);
+  });
+});
+
+describe("Item Management - An item is equipped once", () => {
+  const equipped = () => player.equipments().map((item) => item.id());
+
+  test("removing the last one takes it off, and it can be equipped again", () => {
+    const onEquip = vi.fn();
+    player.addItem({ ...TestSword, id: "TestSword", onEquip } as any, 2);
+    player.equip("TestSword");
+    const atk = player.atk;
+
+    player.removeItem("TestSword", 1);
+    expect(equipped()).toEqual(["TestSword"]);
+
+    player.removeItem("TestSword", 1);
+    expect(equipped()).toEqual([]);
+    expect(player.atk).toBe(0);
+    expect(onEquip).toHaveBeenLastCalledWith(player, false);
+
+    player.addItem("TestSword");
+    player.equip("TestSword");
+    expect(equipped()).toEqual(["TestSword"]);
+    expect(player.atk).toBe(atk);
+  });
+
+  test("an item stays equipped after a map change", async () => {
+    player.addItem("TestSword");
+    player.equip("TestSword");
+    await player.changeMap("other-map", { x: 100, y: 100 });
+    player = await clientTesting.waitForMapChange("other-map");
+
+    expect((player.getItem("TestSword") as any).equipped).toBe(true);
+    expect(() => player.equip("TestSword")).toThrow();
+    expect(equipped()).toEqual(["TestSword"]);
+
+    player.equip("TestSword", false);
+    expect(equipped()).toEqual([]);
   });
 });

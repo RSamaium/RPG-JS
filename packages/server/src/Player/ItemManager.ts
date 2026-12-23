@@ -388,6 +388,7 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
           return existingId === itemId;
         });
         if (existing) {
+          existing.equipped = true;
           return existing;
         }
 
@@ -396,7 +397,9 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
           map,
           databaseByIdOverride
         );
-        return this._createItemInstance(itemId, data, 1, itemInstance);
+        const instance: any = this._createItemInstance(itemId, data, 1, itemInstance);
+        instance.equipped = true;
+        return instance;
       });
 
       return { ...snapshot, equipments };
@@ -466,6 +469,8 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       const currentNb: number = this.items()[itemIndex].quantity();
       const item = this.items()[itemIndex];
       if (currentNb - nb <= 0) {
+        // An item that is no longer owned cannot stay equipped: `equip(id, false)` needs it in the inventory.
+        if ((item as any).equipped) this._setEquipped(item, false);
         removeFromSyncedList(this, "items", itemIndex);
       } else {
         updateInventoryItem(this, item, () => item.quantity.update((it) => it - nb));
@@ -659,6 +664,11 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       if ((item as any).equipped && equipState) {
         throw ItemLog.isAlreadyEquiped(itemId);
       }
+      this._setEquipped(item, equipState);
+    }
+
+    /** Puts on or takes off an item of the inventory, without any check. */
+    _setEquipped(item: Item, equipState: boolean): void {
       (item as any).equipped = equipState;
       if (!equipState) {
         const index = this.equipments().findIndex((it) => it.id() == item.id());
@@ -670,7 +680,7 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       // Call onEquip hook - use stored instance if available
       const hookTarget = (item as any)._itemInstance || item;
       void (this as any).runHook("onEquip", [this, equipState], hookTarget);
-      this._emitItemHook("onItemEquip", itemId, 1, { equipped: equipState });
+      this._emitItemHook("onItemEquip", item.id(), 1, { equipped: equipState });
       this["refreshHotbar"]?.();
     }
   } as unknown as TBase;
@@ -763,6 +773,8 @@ export interface IItemManager {
    * 
    * Decreases the quantity by `nb`. If the quantity falls to 0 or below, the item is removed from the inventory.
    * The method returns `undefined` if the item is completely removed.
+   * 
+   * An equipped item is unequipped when the last one is removed: `onEquip()` is called with `false`.
    * 
    * The `onRemove()` method is called on the ItemClass when the item is removed.
    * 
