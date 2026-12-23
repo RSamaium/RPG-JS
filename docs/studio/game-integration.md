@@ -735,6 +735,8 @@ The terrain of a Studio map is painted chunk by chunk in web workers:
   the camera to reach them. After one second without a position, what the camera shows is painted. A camera that follows
   another target, or a scaled map, starts from what the camera shows;
 - a large hole, such as the streets of a city, is drawn for the chunk being painted and not for the whole map;
+- the canvases that only help to paint a river or a wall, which can be as large as the map, are released as soon as they
+  are used. The worker that paints the walls is closed after 20 seconds without work;
 - while chunks are missing, the whole map lies under them as a sketch in the mean colors of its terrains, and a chunk
   painted after the map is shown fades in. A zoom out during the loading shows no hole.
 

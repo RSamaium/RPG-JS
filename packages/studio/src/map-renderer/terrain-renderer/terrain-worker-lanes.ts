@@ -20,12 +20,14 @@ const CHUNKS_PER_LANE = 2;
 
 /**
  * Several terrain workers seen as one. A lane is opened when the others are busy, receives the terrain data only
- * when it paints with it, and the lanes that were added are closed after a while without work.
+ * when it paints with it, and the lanes that were added are closed after a while without work. Lanes that only paint
+ * walls are all closed: that is done once for a map, and a worker holds the textures and the masks of the whole map.
  */
 export class TerrainWorkerLanes {
   private readonly lanes: LaneEntry[] = [];
   private state: LaneState | null = null;
   private stateNumber = 0;
+  private onlyWalls = true;
   private closing: ReturnType<typeof setTimeout> | undefined;
 
   private constructor(
@@ -53,17 +55,20 @@ export class TerrainWorkerLanes {
   }
 
   paint(bounds: StudioTerrainRenderBounds): ReturnType<TerrainLane["paint"]> {
+    this.onlyWalls = false;
+    if (this.lanes.length === 0 && !this.add()) return Promise.reject(new Error("terrain worker unavailable"));
     let entry = this.lanes.reduce((best, other) => (other.waiting < best.waiting ? other : best));
     if (entry.waiting >= CHUNKS_PER_LANE && this.lanes.length < this.most) entry = this.add() ?? entry;
     return this.work(entry, (lane) => lane.paint(bounds));
   }
 
   sketch(): ReturnType<TerrainLane["sketch"]> {
-    return this.work(this.lanes[0]!, (lane) => lane.sketch());
+    this.onlyWalls = false;
+    return this.workFirst((lane) => lane.sketch());
   }
 
   paintWalls(...request: Parameters<TerrainLane["paintWalls"]>): ReturnType<TerrainLane["paintWalls"]> {
-    return this.lanes[0]!.lane.paintWalls(...request);
+    return this.workFirst((lane) => lane.paintWalls(...request));
   }
 
   dispose(): void {
@@ -85,15 +90,21 @@ export class TerrainWorkerLanes {
     entry.lane.setData(...this.state);
   }
 
+  private workFirst<T>(ask: (lane: TerrainLane) => Promise<T>): Promise<T> {
+    const entry = this.lanes[0] ?? this.add();
+    return entry ? this.work(entry, ask) : Promise.reject(new Error("terrain worker unavailable"));
+  }
+
   private work<T>(entry: LaneEntry, ask: (lane: TerrainLane) => Promise<T>): Promise<T> {
     clearTimeout(this.closing);
     this.tell(entry);
     entry.waiting += 1;
     const done = () => {
       entry.waiting -= 1;
-      if (this.lanes.length < 2 || this.lanes.some(({ waiting }) => waiting > 0)) return;
+      const kept = this.onlyWalls ? 0 : 1;
+      if (this.lanes.length <= kept || this.lanes.some(({ waiting }) => waiting > 0)) return;
       clearTimeout(this.closing);
-      this.closing = setTimeout(() => this.lanes.splice(1).forEach(({ lane }) => lane.dispose()), this.idleMs);
+      this.closing = setTimeout(() => this.lanes.splice(kept).forEach(({ lane }) => lane.dispose()), this.idleMs);
     };
     const work = ask(entry.lane);
     work.then(done, done);

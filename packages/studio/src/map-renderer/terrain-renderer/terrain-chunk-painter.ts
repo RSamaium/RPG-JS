@@ -160,6 +160,24 @@ export interface TerrainMorphologyMaskBuffer {
   alphaBounds?: { minX: number; minY: number; maxX: number; maxY: number };
 }
 
+interface LiquidSurface {
+  mask: TerrainMorphologyMaskBuffer;
+  smoothedMask: TerrainMorphologyMaskBuffer;
+  fillMask: TerrainMorphologyMaskBuffer;
+  geometry: ReturnType<typeof resolveTerrainMorphologyLiquidGeometry>;
+}
+
+/** How far around a chunk the edges of a liquid are made from: their widths and blurs stay within it. */
+const LIQUID_EDGE_REACH = 96;
+
+/** Gives the memory of canvases back at once, without waiting for the garbage collector. */
+function releaseCanvases(canvases: HTMLCanvasElement[]): void {
+  for (const canvas of canvases) {
+    canvas.width = 0;
+    canvas.height = 0;
+  }
+}
+
 export interface TerrainWallRenderParts {
   mask: TerrainMorphologyMaskBuffer;
   topEdge: TerrainMorphologyMaskBuffer;
@@ -1654,7 +1672,9 @@ export class StudioTerrainChunkPainter {
   protected nextMorphologyCanvasId = 1;
   protected morphologyClipBounds: StudioTerrainRenderBounds | null = null;
   protected liquidPaletteCache = new Map<string, TerrainLiquidPalette | null>();
-  protected liquidSurfaceCache = new WeakMap<StudioTerrainMorphologyFeature, { mask: TerrainMorphologyMaskBuffer; smoothedMask: TerrainMorphologyMaskBuffer; fillMask: TerrainMorphologyMaskBuffer; geometry: ReturnType<typeof resolveTerrainMorphologyLiquidGeometry> } | null>();
+  protected liquidSurfaceCache = new WeakMap<StudioTerrainMorphologyFeature, LiquidSurface | null>();
+  /** Canvases made by the drawing in progress, released after it; `null` while what is made is kept. */
+  private scratchCanvases: HTMLCanvasElement[] | null = null;
   protected liquidContactVersion = "";
   protected controlArea: { key: string; buffer: ImageBuffer; paletteIndexes: Set<number>; masks: Map<number, HTMLCanvasElement> } | null = null;
 
@@ -1804,7 +1824,11 @@ export class StudioTerrainChunkPainter {
   ): { canvas: HTMLCanvasElement; water: TerrainWaterOverlayData | null } | null {
     const canvas = this.paintChunk(data, image, controlImage, bounds, collisions, splitWallForeground);
     if (!canvas) return null;
-    return { canvas, water: this.computeWaterOverlayData(data, controlImage, bounds, canvas) };
+    const water = this.withScratchCanvases(
+      () => this.computeWaterOverlayData(data, controlImage, bounds, canvas),
+      (overlay) => (overlay ? [overlay.surface, ...overlay.regions.map((region) => region.mask)] : [])
+    );
+    return { canvas, water };
   }
 
   /** The whole terrain, small, in its mean colours (see `paintTerrainSketch`). */
@@ -2177,7 +2201,7 @@ export class StudioTerrainChunkPainter {
     const { masks } = this.getControlArea(controlBuffer, control, bounds);
     let mask = masks.get(paletteIndex);
     if (!mask) {
-      mask = this.readTerrainControlMask(controlBuffer, control, paletteIndex, bounds);
+      mask = this.withKeptCanvases(() => this.readTerrainControlMask(controlBuffer, control, paletteIndex, bounds));
       masks.set(paletteIndex, mask);
     }
     return mask;
@@ -2383,16 +2407,15 @@ export class StudioTerrainChunkPainter {
     );
     for (const { feature, options } of filledHoles) {
       if (!featureIntersectsBounds(feature, bounds)) continue;
-      const parts = this.createTerrainHoleRenderParts(data, feature);
-      if (!parts) continue;
-      const geometry = resolveTerrainHoleFillGeometry(parts.mask, feature, parts.depth);
+      const holeMask = this.buildTerrainMorphologyMask(data, feature);
+      if (!holeMask) continue;
+      const geometry = resolveTerrainHoleFillGeometry(holeMask, feature, getTerrainMorphologyHeight(feature));
       if (!geometry) continue;
 
-      const projectedMask = this.createTerrainMorphologyProjectedLevelMask(
-        parts.mask,
-        geometry.inset,
-        geometry.dropY
-      );
+      const reach = Math.ceil(Math.abs(geometry.inset) + Math.abs(geometry.dropY)) + 8;
+      const nearMask = this.cropTerrainMorphologyMask(holeMask, expandBounds(bounds, reach));
+      if (!nearMask) continue;
+      const projectedMask = this.createTerrainMorphologyProjectedLevelMask(nearMask, geometry.inset, geometry.dropY);
       const projectedAlphaBounds = resolveWaterMaskAlphaBounds(projectedMask.canvas);
       if (!projectedAlphaBounds) continue;
       const intersection = resolveWaterMaskChunkIntersection(
@@ -2582,7 +2605,19 @@ export class StudioTerrainChunkPainter {
       this.drawTerrainMorphologyLiquidEdge(ctx, feature, data, image);
       return;
     }
-    const parts = this.createTerrainHoleRenderParts(data, feature, this.getMorphologyArea(data, feature));
+    const area = this.getMorphologyArea(data, feature);
+    if (area) this.withScratchCanvases(() => this.drawEmptyHole(ctx, data, image, feature, area));
+    else this.drawEmptyHole(ctx, data, image, feature, null);
+  }
+
+  private drawEmptyHole(
+    ctx: CanvasRenderingContext2D,
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    feature: StudioTerrainMorphologyFeature,
+    area: StudioTerrainRenderBounds | null
+  ): void {
+    const parts = this.createTerrainHoleRenderParts(data, feature, area);
     if (!parts) return;
 
     this.drawTerrainMorphologyMaskedColor(
@@ -2627,8 +2662,12 @@ export class StudioTerrainChunkPainter {
     return palette;
   }
 
-  protected getLiquidSurface(data: StudioTerrainRenderData, feature: StudioTerrainMorphologyFeature) {
+  protected getLiquidSurface(data: StudioTerrainRenderData, feature: StudioTerrainMorphologyFeature): LiquidSurface | null {
     if (this.liquidSurfaceCache.has(feature)) return this.liquidSurfaceCache.get(feature)!;
+    return this.withKeptCanvases(() => this.createLiquidSurface(data, feature));
+  }
+
+  private createLiquidSurface(data: StudioTerrainRenderData, feature: StudioTerrainMorphologyFeature): LiquidSurface | null {
     const mask = this.buildTerrainMorphologyMask(data, feature);
     const bounds = mask && getTerrainMorphologyLocalMaskBounds(mask);
     if (!mask || !bounds || !(Number(feature.params.fillHeight) > 0)) {
@@ -2653,7 +2692,30 @@ export class StudioTerrainChunkPainter {
   ): void {
     const surface = this.getLiquidSurface(data, feature);
     if (!surface) return;
-    const { mask, smoothedMask, fillMask, geometry } = surface;
+    const clip = this.morphologyClipBounds;
+    if (!clip) {
+      this.drawLiquidSurface(ctx, feature, data, image, surface);
+      return;
+    }
+    // The edges of a river are made for each chunk: only from what is near it, not at the size of the river.
+    const area = expandBounds(clip, LIQUID_EDGE_REACH);
+    this.withScratchCanvases(() => {
+      const mask = this.cropTerrainMorphologyMask(surface.mask, area);
+      const smoothedMask = this.cropTerrainMorphologyMask(surface.smoothedMask, area);
+      const fillMask = this.cropTerrainMorphologyMask(surface.fillMask, area);
+      if (mask && smoothedMask && fillMask) {
+        this.drawLiquidSurface(ctx, feature, data, image, { ...surface, mask, smoothedMask, fillMask });
+      }
+    });
+  }
+
+  private drawLiquidSurface(
+    ctx: CanvasRenderingContext2D,
+    feature: StudioTerrainMorphologyFeature,
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    { mask, smoothedMask, fillMask, geometry }: LiquidSurface
+  ): void {
     if (geometry.wallAlpha > 0) {
       const exposedWallBuffer = this.createCanvasBuffer(mask.canvas.width, mask.canvas.height);
       exposedWallBuffer.ctx.drawImage(mask.canvas, 0, 0);
@@ -2990,10 +3052,18 @@ export class StudioTerrainChunkPainter {
     feature: StudioTerrainMorphologyFeature,
     area: StudioTerrainRenderBounds | null = null
   ): TerrainMorphologyMaskBuffer | null {
-    if (!area && this.morphologyMaskCache.has(feature)) {
+    if (area) return this.createTerrainMorphologyMask(data, feature, area);
+    if (this.morphologyMaskCache.has(feature)) {
       return this.morphologyMaskCache.get(feature) ?? null;
     }
+    return this.withKeptCanvases(() => this.createTerrainMorphologyMask(data, feature, null));
+  }
 
+  private createTerrainMorphologyMask(
+    data: StudioTerrainRenderData,
+    feature: StudioTerrainMorphologyFeature,
+    area: StudioTerrainRenderBounds | null
+  ): TerrainMorphologyMaskBuffer | null {
     const whole = getTerrainMorphologyBounds(data, feature, getTerrainMorphologyMaskPadding(feature));
     const bounds = area ?? whole;
     if (!bounds || !whole) {
@@ -3266,7 +3336,7 @@ export class StudioTerrainChunkPainter {
       overlay.ctx.drawImage(clipMask.canvas, 0, 0);
       overlay.ctx.restore();
       overlayCanvas = overlay.canvas;
-      cache.set(cacheKey, overlayCanvas);
+      if (!this.scratchCanvases) cache.set(cacheKey, overlayCanvas);
     }
 
     ctx.save();
@@ -3274,6 +3344,8 @@ export class StudioTerrainChunkPainter {
     ctx.globalAlpha = alpha;
     this.drawMorphologyCanvas(ctx, overlayCanvas, mask.bounds);
     ctx.restore();
+    // The shades of a wall are dozens of canvases of its size: those that are not kept are released one by one.
+    if (this.scratchCanvases) releaseCanvases([overlayCanvas]);
   }
 
   protected getMorphologyCanvasId(canvas: HTMLCanvasElement): number {
@@ -3514,6 +3586,7 @@ export class StudioTerrainChunkPainter {
       source.canvas.width,
       source.canvas.height
     );
+    releaseCanvases([padded.canvas, expanded, closed, softened.canvas]);
     return { canvas: result.canvas, bounds: source.bounds };
   }
 
@@ -3891,7 +3964,56 @@ export class StudioTerrainChunkPainter {
     const ctx = canvas.getContext("2d", willReadFrequently ? { willReadFrequently: true } : undefined);
     if (!ctx) throw new Error("Canvas 2D context unavailable");
     ctx.imageSmoothingEnabled = false;
+    this.scratchCanvases?.push(canvas);
     return { canvas, ctx };
+  }
+
+  /**
+   * Releases the canvases made by `work` as soon as it is done, except those of its result. They can be as large as
+   * the map, in every worker, and the garbage collector takes long to notice them: a tab grew by gigabytes.
+   */
+  private withScratchCanvases<T>(work: () => T, keptOf: (result: T) => HTMLCanvasElement[] = () => []): T {
+    const outer = this.scratchCanvases;
+    const made: HTMLCanvasElement[] = [];
+    let kept: HTMLCanvasElement[] = [];
+    this.scratchCanvases = made;
+    try {
+      const result = work();
+      kept = keptOf(result);
+      return result;
+    } finally {
+      this.scratchCanvases = outer;
+      outer?.push(...kept.filter((canvas) => made.includes(canvas)));
+      releaseCanvases(made.filter((canvas) => !kept.includes(canvas)));
+    }
+  }
+
+  /** The canvases made by `work` stay in the caches of the painter, for the next chunks. */
+  private withKeptCanvases<T>(work: () => T): T {
+    const outer = this.scratchCanvases;
+    this.scratchCanvases = null;
+    try {
+      return work();
+    } finally {
+      this.scratchCanvases = outer;
+    }
+  }
+
+  /** The part of a mask in `area`, or `null` when it has none. */
+  private cropTerrainMorphologyMask(
+    source: TerrainMorphologyMaskBuffer,
+    area: StudioTerrainRenderBounds
+  ): TerrainMorphologyMaskBuffer | null {
+    const { canvas, bounds } = source;
+    // Whole pixels of the mask, whose bounds may not be whole: a copy, not a resampling.
+    const left = Math.max(0, Math.floor(area.x - bounds.x));
+    const top = Math.max(0, Math.floor(area.y - bounds.y));
+    const width = Math.min(canvas.width, Math.ceil(area.x + area.width - bounds.x)) - left;
+    const height = Math.min(canvas.height, Math.ceil(area.y + area.height - bounds.y)) - top;
+    if (width <= 0 || height <= 0) return null;
+    const crop = this.createCanvasBuffer(width, height);
+    crop.ctx.drawImage(canvas, -left, -top);
+    return { canvas: crop.canvas, bounds: { x: bounds.x + left, y: bounds.y + top, width, height } };
   }
 
   protected loadImage(source: string): Promise<HTMLImageElement | null> {
@@ -3935,6 +4057,7 @@ export class StudioTerrainChunkPainter {
       ctx.imageSmoothingEnabled = false;
       ctx.drawImage(image, 0, 0, width, height);
       const data = ctx.getImageData(0, 0, width, height).data;
+      releaseCanvases([canvas]);
       const buffer = { key, width, height, data };
       this.imageBufferCache.set(key, buffer);
       return buffer;
@@ -3995,6 +4118,14 @@ export class StudioTerrainChunkPainter {
     image: HTMLImageElement | null,
     sliceWidth: number
   ): TerrainWallSlice[] {
+    return this.withScratchCanvases(() => this.createWallOcclusionSlices(data, image, sliceWidth), (slices) => slices.map(({ canvas }) => canvas));
+  }
+
+  private createWallOcclusionSlices(
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    sliceWidth: number
+  ): TerrainWallSlice[] {
     const slices: TerrainWallSlice[] = [];
     this.resetMorphologyRenderCaches();
     try {
@@ -4019,6 +4150,10 @@ export class StudioTerrainChunkPainter {
 
   /** Draws the wall shadow of every wall feature (no Pixi). */
   paintWallShadowSlices(data: StudioTerrainRenderData, style: StudioTerrainWallShadowStyle): TerrainWallSlice[] {
+    return this.withScratchCanvases(() => this.createWallShadowSlices(data, style), (slices) => slices.map(({ canvas }) => canvas));
+  }
+
+  private createWallShadowSlices(data: StudioTerrainRenderData, style: StudioTerrainWallShadowStyle): TerrainWallSlice[] {
     const slices: TerrainWallSlice[] = [];
     this.resetMorphologyRenderCaches();
     try {
