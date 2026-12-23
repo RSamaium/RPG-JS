@@ -26,7 +26,11 @@ function mergeI18n(base: Record<string, Record<string, string>>, extra?: Record<
   return merged;
 }
 
-export type RpgClientModule = RpgClient | (new () => any);
+/**
+ * Type for client modules: an object implementing `RpgClient`, a class decorated with `@RpgModule`,
+ * or a module shared by both sides, such as the one `withTimeManager()` returns.
+ */
+export type RpgClientModule = RpgClient | (new () => any) | { client: object; server?: object };
 
 /**
  * Provides client modules configuration to Dependency Injection
