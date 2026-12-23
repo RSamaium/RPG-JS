@@ -1,3 +1,4 @@
+import { Container as PixiContainer } from "pixi.js";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   resolveTerrainHoleWaveDescriptors,
@@ -399,7 +400,9 @@ describe("StudioTerrainChunkRenderer overlapping renders", () => {
     const map = createTerrainMap();
     let painting = 0;
     (renderer as any).worker = {
+      ahead: 1,
       setData: () => undefined,
+      sketch: async () => { throw new Error("no sketch"); },
       dispose: () => undefined,
       paint: async () => {
         painting += 1;
@@ -455,7 +458,9 @@ describe("StudioTerrainChunkRenderer pipeline", () => {
     let inFlight = 0;
     let maxInFlight = 0;
     (renderer as any).worker = {
+      ahead: 1,
       setData: () => undefined,
+      sketch: async () => { throw new Error("no sketch"); },
       dispose: () => undefined,
       paint: async () => {
         inFlight += 1;
@@ -470,5 +475,142 @@ describe("StudioTerrainChunkRenderer pipeline", () => {
 
     expect(maxInFlight).toBeGreaterThanOrEqual(2);
     expect([...(renderer as any).chunks.keys()].sort()).toEqual(["0:0", "1:0", "2:0"]);
+  });
+});
+
+describe("StudioTerrainChunkRenderer several workers", () => {
+  const view = (x: number) => ({ viewportBounds: { x, y: 0, width: 700, height: 700 }, viewportMargin: 0 });
+  const painted = () => ({ canvas: {} as HTMLCanvasElement, water: null });
+
+  /** Workers that answer when the test says so, in the order they were asked. */
+  function setup(ahead: number) {
+    const { renderer, renderChunk } = createInstrumentedRenderer();
+    const asked: Array<{ key: string; answer: () => void }> = [];
+    (renderer as any).worker = {
+      ahead,
+      setData: () => undefined,
+      sketch: async () => { throw new Error("no sketch"); },
+      dispose: () => undefined,
+      paint: (bounds: { x: number; y: number }) => new Promise((resolve) => {
+        asked.push({ key: `${bounds.x / 768}:${bounds.y / 768}`, answer: () => resolve(painted()) });
+      }),
+    };
+    return { renderer, renderChunk, asked };
+  }
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+
+  it("asks for as many chunks ahead as the workers can take", async () => {
+    const { renderer, asked } = setup(3);
+    void renderer.renderMap(createTerrainMap(768 * 6, 768));
+    await settle();
+    expect(asked).toHaveLength(4);
+  });
+
+  it("paints what is seen now before the rest, and paints no chunk twice", async () => {
+    const { renderer, asked } = setup(1);
+    const map = createTerrainMap(768 * 8, 768);
+    const first = renderer.renderMap(map, { viewportBounds: { x: 0, y: 0, width: 768 * 5, height: 700 }, viewportMargin: 0 });
+    await settle();
+    expect(asked).toHaveLength(2);
+    const second = renderer.renderMap(map, view(768 * 7));
+    await settle();
+    expect(asked[2]!.key).toBe("7:0");
+    for (let index = 0; index < asked.length; index += 1) {
+      asked[index]!.answer();
+      await settle();
+    }
+    await Promise.all([first, second]);
+    // The first render stopped: what it had not asked for is left to the next request that needs it.
+    expect(asked).toHaveLength(3);
+
+    const again = renderer.renderMap(map, { viewportBounds: { x: 0, y: 0, width: 768 * 8, height: 700 }, viewportMargin: 0 });
+    for (let index = 3; index < 8; index += 1) {
+      await settle();
+      asked[index]?.answer();
+    }
+    await again;
+    const keys = asked.map(({ key }) => key);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect((renderer as any).chunks.size).toBe(8);
+  });
+
+  it("says when what is seen is painted", async () => {
+    const { renderer } = createInstrumentedRenderer();
+    const map = createTerrainMap(3072, 768);
+    await renderer.renderMap(map, view(0));
+    expect(renderer.isPainted(map, view(0).viewportBounds)).toBe(true);
+    expect(renderer.isPainted(map, view(1600).viewportBounds)).toBe(false);
+    expect(renderer.isPainted(map, null)).toBe(true);
+  });
+
+  it("does not wait for what a streamed map has not disclosed", async () => {
+    const { renderer } = createInstrumentedRenderer();
+    const map = createTerrainMap();
+    const region = { x: 0, y: 0, width: 768, height: 768 };
+    (map.terrainRenderData as any).streamUpdate = { revision: "one", generation: 1, dirtyRegions: [region], activeRegions: [region] };
+    await renderer.renderMap(map);
+    expect(renderer.isPainted(map, { x: 0, y: 0, width: 2304, height: 768 })).toBe(true);
+  });
+
+  it("paints around the view, which stays what is seen", async () => {
+    const { renderer, renderChunk } = createInstrumentedRenderer();
+    const map = createTerrainMap(768 * 6, 768);
+    await renderer.renderMap(map, view(0));
+    renderChunk.mockClear();
+    await renderer.paintAround(map);
+    expect(renderChunk.mock.calls.map(([key]) => key)).toEqual(["1:0"]);
+    expect((renderer as any).viewportBounds).toEqual(view(0).viewportBounds);
+    expect((renderer as any).chunks.get("1:0").sprite.visible).toBe(false);
+  });
+
+  it("keeps the chunks a stream update interrupted for the next one", async () => {
+    const { renderer, asked } = setup(1);
+    const map = createTerrainMap(768 * 3, 768);
+    const all = { x: 0, y: 0, width: 768 * 3, height: 768 };
+    const update = (generation: number, dirty: typeof all) => {
+      map.terrainRenderData.version = `streamed:one:${generation}`;
+      return renderer.renderMap(map, { streamUpdate: { revision: "one", generation, dirtyRegions: [dirty], activeRegions: [all] } });
+    };
+    const first = update(1, all);
+    await settle();
+    const second = update(2, { x: 0, y: 0, width: 768, height: 768 });
+    for (let index = 0; index < 8; index += 1) {
+      await settle();
+      asked[index]?.answer();
+    }
+    await Promise.all([first, second]);
+    expect([...(renderer as any).chunks.keys()].sort()).toEqual(["0:0", "1:0", "2:0"]);
+  });
+});
+
+describe("StudioTerrainChunkRenderer sketch", () => {
+  it("lies under the chunks until the whole map is painted, the last ones appearing over it", async () => {
+    const world = new PixiContainer();
+    const renderer = new StudioTerrainChunkRenderer(world, { chunkSize: 768 });
+    const canvas = () => Object.assign(document.createElement("canvas"), { width: 4, height: 4 });
+    (renderer as any).worker = {
+      ahead: 1,
+      setData: () => undefined,
+      sketch: async () => ({ canvas: canvas(), water: null }),
+      dispose: () => undefined,
+      paint: async () => ({ canvas: canvas(), water: null }),
+    };
+    const sketch = () => world.children.find((child) => child.label === "StudioTerrain:sketch");
+    const map = createTerrainMap(1536, 768);
+
+    await renderer.renderMap(map, { viewportBounds: { x: 0, y: 0, width: 700, height: 700 }, viewportMargin: 0 });
+    expect([sketch()!.width, sketch()!.height, sketch()!.zIndex]).toEqual([1536, 768, -1]);
+    expect((renderer as any).chunks.get("0:0").sprite.alpha).toBe(1);
+
+    await renderer.paintAround(map);
+    const last = (renderer as any).chunks.get("1:0").sprite;
+    expect(last.alpha).toBe(0);
+    renderer.update(80);
+    expect(last.alpha).toBeCloseTo(0.5);
+    expect(sketch()).toBeDefined();
+    renderer.update(80);
+    expect(last.alpha).toBe(1);
+    expect(sketch()).toBeUndefined();
+    renderer.destroy();
   });
 });

@@ -190,7 +190,9 @@ export function createTerrainPatternCanvas(
   const canvas = createCanvasElement();
   canvas.width = cellSize;
   canvas.height = cellSize;
-  const ctx = canvas.getContext("2d");
+  // Never on the graphics card: the browser would move the canvas off it after some reads, and scale the texture
+  // differently from then on. Two workers, or two chunks, would not show the same grain.
+  const ctx = canvas.getContext("2d", { willReadFrequently: true });
   if (!ctx) throw new Error("Canvas 2D context unavailable");
   // Match Studio's terrain sampling: atlas cell borders can contain separator
   // pixels, which become visible grid lines when repeated in the world.

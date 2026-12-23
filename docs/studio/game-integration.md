@@ -723,6 +723,23 @@ Studio runtime then enables immediate startup automatically. Explicit
 - `debugCollisions`: display Studio collision debug overlays. This is a shortcut for the built-in Studio debug plugin.
 - `studioPlugins`: attach Studio client-side map renderer plugins. See [Create a Studio plugin](/studio/plugins).
 
+### Terrain loading
+
+The terrain of a Studio map is painted chunk by chunk in web workers:
+
+- up to four workers paint at once: half of the processor at most, and two where the device has 4 GB of memory or
+  less. The ones added for a large map are closed after 20 seconds without work;
+- the map is ready as soon as the chunks in view are painted. What is around the view is painted next, and the chunks
+  asked before the camera moved give way to the ones in view;
+- while chunks are missing, the whole map lies under them as a sketch in the mean colors of its terrains, and a chunk
+  painted after the map is shown fades in. A zoom out during the loading shows no hole.
+
+There is nothing to configure. Where workers are not available, the page paints the terrain itself, without the sketch.
+
+A tool that edits a map can call `setStudioTerrainChunkSize(size)` from `@rpgjs/studio` before the map is loaded: small
+chunks make a stroke cheap to draw again, and the whole map is then painted ahead (up to 32 million pixels), since an
+edited map is often zoomed out.
+
 ### Terrain collision contours
 
 In standalone RPG and MMORPG games, Studio hole and water borders are generated
