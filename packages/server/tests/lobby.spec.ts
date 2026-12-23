@@ -2,7 +2,8 @@ import { describe, expect, test, vi } from "vitest";
 import { of } from "rxjs";
 import { defineModule } from "@rpgjs/common";
 import { ClientIo, ServerIo } from "@signe/room";
-import { createServer, provideServerModules, RpgServer } from "../src";
+import { createStatesSnapshotDeep } from "@signe/sync";
+import { createServer, provideServerModules, RpgPlayer, RpgServer } from "../src";
 import { LobbyRoom } from "../src/rooms/lobby";
 
 describe("LobbyRoom", () => {
@@ -88,6 +89,45 @@ describe("LobbyRoom", () => {
 
     client.conn.close();
     await vi.waitFor(() => expect(onDisconnected).toHaveBeenCalledOnce());
+  });
+
+  test("loads the module database once, before restoring a player and running onConnected", async () => {
+    // The Node and Cloudflare transports do not call `onStart()` on the lobby.
+    const database = vi.fn(async () => ({
+      potion: { id: "potion", name: "Potion", _type: "item" },
+    }));
+    const quantities: (number | undefined)[] = [];
+    const serverModule = defineModule<RpgServer>({
+      database,
+      player: {
+        onConnected(player) {
+          player.addItem("potion", 2);
+          quantities.push(player.getItem("potion")?.quantity());
+        },
+      },
+    });
+    const serverClass = createServer({
+      providers: [provideServerModules([serverModule])],
+    });
+    const server = new serverClass(new ServerIo("lobby-1", { env: { TEST: "true" } }));
+    await server.onStart();
+    const request = new Request("http://localhost");
+    for (const id of ["first", "second"]) {
+      const client = new ClientIo(server, id);
+      await server.onConnect(client.conn as any, { request } as any);
+    }
+
+    expect(quantities).toEqual([2, 2]);
+    expect(database).toHaveBeenCalledTimes(1);
+
+    const player = Object.values(server.subRoom.players())[0] as RpgPlayer;
+    const coldLobby = new LobbyRoom({ env: { TEST: "true" } } as any);
+    const restored = await coldLobby.onSessionRestore({
+      userSnapshot: createStatesSnapshotDeep(player),
+      user: new RpgPlayer(),
+    });
+    expect(restored.items.map((item: any) => [item.id(), item.quantity()])).toEqual([["potion", 2]]);
+    expect(database).toHaveBeenCalledTimes(2);
   });
 
   test("client title screen interaction reaches lobby and runs onStart", async () => {

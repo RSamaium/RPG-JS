@@ -248,6 +248,42 @@ describe("MMORPG end-to-end", () => {
     expect(currentPlayer.states().map((state: any) => state.name)).toEqual(["Rage", "Poison"]);
   });
 
+  test("finds the module database by id in onConnected, before any map is joined", async () => {
+    let connected: { items: string[]; skills: string[] } | undefined;
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      database: async () => {
+        // A database read from a remote source must be waited for
+        await new Promise((resolve) => setTimeout(resolve, 20));
+        return {
+          bow: { id: "bow", name: "Bow", _type: "item" },
+          fire: { id: "fire", name: "Fire", spCost: 0, _type: "skill" },
+        };
+      },
+      player: {
+        async onConnected(player) {
+          player.addItem("bow", 2);
+          player.learnSkill("fire");
+          connected = {
+            items: player.items().map((item) => item.id()),
+            skills: player.skills().map((skill: any) => skill.id()),
+          };
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer);
+
+    const engine = await startClient(server.host);
+    const currentPlayer: any = await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    const player = await waitFor(() => joinedPlayer("map-map1"), "the server player");
+
+    expect(connected).toEqual({ items: ["bow"], skills: ["fire"] });
+    expect(player.getItem("bow")?.quantity()).toBe(2);
+    expect(player.getSkill("fire")).toBeTruthy();
+    await waitFor(() => currentPlayer.items().length === 1, "the inventory on the client");
+    expect(currentPlayer.items()[0].name()).toBe("Bow");
+  });
+
   test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {
     // The order of docs/guide/scripts.md: the lobby must see the Scripts module even though it is given last.
     const logs: string[] = [];
