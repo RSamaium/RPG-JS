@@ -520,6 +520,25 @@ describe("ProjectileManager renderList", () => {
     expect(manager.current()[0].props.x).toBe(20);
   });
 
+  test("keeps the item of a projectile when another one appears or disappears", () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(1000);
+    const manager = new ProjectileManager(new Hooks([], "client"));
+    manager.register("arrow", () => null);
+    manager.spawnBatch([spawn("planted")]);
+    const [planted] = manager.renderList();
+
+    manager.spawnBatch([spawn("other")]);
+    expect(manager.renderList()).toHaveLength(2);
+    expect(manager.renderList()[0]).toBe(planted);
+
+    manager.destroyBatch([{ id: "other", reason: "range" }]);
+    vi.setSystemTime(1100);
+    manager.step();
+    expect(manager.renderList()).toHaveLength(1);
+    expect(manager.renderList()[0]).toBe(planted);
+  });
+
   test("changes when projectiles appear after their delay or are destroyed", () => {
     vi.useFakeTimers();
     vi.setSystemTime(1000);

@@ -114,6 +114,8 @@ interface RuntimeProjectile {
   stuckAngle?: number;
   /** Reactive props handed to the rendered component, updated every step. */
   renderProps?: ProjectileRenderProps;
+  /** Same object from one list to the next: a new one would set up the rendered component again. */
+  renderItem?: ProjectileRenderItem;
 }
 
 /** Props that change while a projectile is rendered. */
@@ -193,7 +195,9 @@ export class ProjectileManager {
    *
    * Unlike `current`, this list only changes when a projectile appears or
    * disappears; positions and progress are pushed into each item's signals by
-   * `step()`, so rendered components are not rebuilt on every frame.
+   * `step()`, so rendered components are not rebuilt on every frame. A
+   * projectile keeps the same item until it disappears: the arrival of another
+   * one does not set up its component again.
    */
   renderList = computed<ProjectileRenderItem[]>(() => {
     this.structureVersion();
@@ -204,12 +208,14 @@ export class ProjectileManager {
       if (!props) {
         continue;
       }
-      items.push({
+      const renderProps = this.syncRenderProps(projectile, props);
+      projectile.renderItem ??= {
         id: projectile.spawn.id,
         type: projectile.spawn.type,
         component: projectile.component,
-        props: this.syncRenderProps(projectile, props),
-      });
+        props: renderProps,
+      };
+      items.push(projectile.renderItem);
     }
     return items;
   });
