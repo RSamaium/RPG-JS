@@ -1,30 +1,14 @@
-<Container flexDirection={rootDirection()} justifyContent="space-between" alignItems="flex-end" width="100%" height="100%" onBeforeDestroy={releaseJoystickControl}>
+<Container flexDirection={rootDirection()} justifyContent="space-between" alignItems="flex-end" width="100%" height="100%" onBeforeDestroy={releaseControls}>
     <Container justifyContent="flex-end" alignItems="flex-end" gap={layoutGap()} margin={buttonsMargin()}>
-        <Container display="flex" flexDirection="row" alignItems="flex-end" gap={layoutGap()}>
-            @if (showDashButton()) {
-                <Container ...buttonContainerProps("dash")>
-                    <dashButtonComponent() ...buttonProps("dash") />
+        <Container ...clusterProps()>
+            @for (button of shownButtons; track button.name) {
+                <Container ...button.container>
+                    <button.component ...button.props />
+                    @if (button.hasIcon) {
+                        <Sprite texture={button.icon} ...button.iconProps />
+                    }
                 </Container>
             }
-
-            @if (showActionButton()) {
-                <Container ...buttonContainerProps("action")>
-                    <actionButtonComponent() ...buttonProps("action") />
-                </Container>
-            }
-
-            @if (showHeavyButton()) {
-                <Container ...buttonContainerProps("heavy")>
-                    <heavyButtonComponent() ...buttonProps("heavy") />
-                </Container>
-            }
-
-            @if (showBackButton()) {
-                <Container ...buttonContainerProps("back")>
-                    <backButtonComponent() ...buttonProps("back") />
-                </Container>
-            }
-
         </Container>
     </Container>
 
@@ -37,6 +21,8 @@
 
 <script>
     import { Button, Joystick, effect, computed, signal, mount } from 'canvasengine'
+    import { Assets } from 'pixi.js'
+    import { arcLayout } from './arc'
     import { readMobilePalette } from './theme'
     import { inject } from '../../../core/inject'
     import { RpgClientEngine } from '../../../RpgClientEngine'
@@ -68,20 +54,23 @@
         return option?.enabled ?? defaultValue
     }
 
-    const showActionButton = computed(() => buttonEnabled("action", true))
-    const showBackButton = computed(() => buttonEnabled("back", true))
-    const showDashButton = computed(() => buttonEnabled("dash", false))
-    const showHeavyButton = computed(() => buttonEnabled("heavy", false))
+    // Shown from the bottom of the arc to its top, around the action button
+    const BUTTONS = [["dash", false], ["action", true], ["heavy", false], ["back", true]]
+    const shownNames = computed(() => BUTTONS.filter(([name, defaultValue]) => buttonEnabled(name, defaultValue)).map(([name]) => name))
     const showJoystick = computed(() => joystick() !== false)
     const joystickSide = computed(() => layout().joystickSide || "right")
     const rootDirection = computed(() => joystickSide() === "left" ? "row-reverse" : "row")
     const layoutGap = computed(() => layout().gap ?? 14)
-    const buttonsMargin = computed(() => layout().buttonsMargin ?? layout().margin ?? 50)
+    const isArc = computed(() => (layout().buttons ?? (shownNames().length > 3 ? "arc" : "row")) === "arc" && shownNames().includes("action"))
+    const buttonsMargin = computed(() => layout().buttonsMargin ?? layout().margin ?? (isArc() ? 14 : 50))
     const joystickMargin = computed(() => (
         layout().joystickMargin
         ?? layout().margin
-        ?? (joystickSide() === "right" ? [30, 54, 30, 30] : [30, 30, 30, 54])
+        // Next to an arc, both hands fit in the width of a phone
+        ?? (isArc() ? (joystickSide() === "right" ? [20, 14, 22, 0] : [20, 0, 22, 14]) : joystickSide() === "right" ? [30, 54, 30, 30] : [30, 30, 30, 54])
     ))
+
+    const definedOnly = (option) => Object.fromEntries(Object.entries(option).filter(([, value]) => value !== undefined))
 
     function readObjectOption(option) {
         return typeof option === "object" && option ? option : {}
@@ -93,10 +82,44 @@
     }
 
     const joystickComponent = computed(() => joystick()?.component || components().joystick || Joystick)
-    const actionButtonComponent = computed(() => resolveButtonComponent("action"))
-    const backButtonComponent = computed(() => resolveButtonComponent("back"))
-    const dashButtonComponent = computed(() => resolveButtonComponent("dash"))
-    const heavyButtonComponent = computed(() => resolveButtonComponent("heavy"))
+    const sendControl = (name, isDown) => {
+        // The directive repeats a control for the keyboard, the gamepad and the joystick: once is enough here
+        const controls = controlsInstance()
+        void (controls?.joystick ?? controls)?.applyControl?.(name, isDown)
+    }
+    const pressed = new Map()
+    const releaseButton = (name) => {
+        if (!pressed.has(name)) return
+        pressed.get(name)?.()
+        pressed.delete(name)
+        sendControl(name, false)
+    }
+    const virtualControls = {
+        applyControl: async (name, isDown) => {
+            // A button also reports the tap that ends a press: taken as a second press, one touch gave two rolls or blows.
+            if (isDown === undefined) return
+            if (!isDown) return releaseButton(name)
+            if (!pressed.has(name)) pressed.set(name, null)
+            sendControl(name, true)
+        }
+    }
+    // A button says nothing when the finger slides off before it is lifted: follow the finger itself, or a guard would never end.
+    const followFinger = (name, event) => {
+        pressed.get(name)?.()
+        const onEnd = ({ pointerId }) => {
+            if (event?.pointerId === undefined || pointerId === event.pointerId) releaseButton(name)
+        }
+        window.addEventListener("pointerup", onEnd)
+        window.addEventListener("pointercancel", onEnd)
+        pressed.set(name, () => {
+            window.removeEventListener("pointerup", onEnd)
+            window.removeEventListener("pointercancel", onEnd)
+        })
+    }
+    const releaseControls = () => {
+        for (const name of [...pressed.keys()]) releaseButton(name)
+        releaseJoystickControl()
+    }
     let activeJoystickControl = null
     let activeJoystickPower = 0
     let joystickRepeatTimer = null
@@ -171,7 +194,7 @@
             text: "A",
             width: 68,
             height: 68,
-            controls: controlsInstance,
+            controls: virtualControls,
             controlName: "action",
             style: actionButtonStyle,
             alpha: 0.84
@@ -181,7 +204,7 @@
             text: "B",
             width: 56,
             height: 56,
-            controls: controlsInstance,
+            controls: virtualControls,
             controlName: "back",
             style: backButtonStyle,
             alpha: 0.78
@@ -191,7 +214,7 @@
             text: "R",
             width: 56,
             height: 56,
-            controls: controlsInstance,
+            controls: virtualControls,
             controlName: "dash",
             style: dashButtonStyle,
             alpha: 0.78
@@ -201,20 +224,21 @@
             text: "E",
             width: 62,
             height: 62,
-            controls: controlsInstance,
+            controls: virtualControls,
             controlName: "chargedAttack",
             style: heavyButtonStyle,
             alpha: 0.82
-        }
+        },
     }
 
     const buttonProps = (name) => {
         const option = readObjectOption(readButtonOption(name))
-        const { enabled, component, container, ...props } = option
+        const { enabled, component, container, icon, pressDown, ...props } = option
         const colors = palette()
         const original = defaultButtonProps[name]
         const defaultProps = {
             ...original,
+            ...sizeOf(name),
             style: {
                 ...original.style,
                 backgroundColor: {
@@ -227,6 +251,12 @@
                 border: { ...original.style.border, color: name === 'heavy' ? colors.danger : name === 'action' ? colors.accent : colors.border }
             }
         }
+        const controlName = props.controlName ?? original.controlName
+        defaultProps.pressDown = (event) => {
+            followFinger(controlName, event)
+            pressDown?.(event)
+        }
+        if (icon) defaultProps.text = ""
         return {
             ...defaultProps,
             ...props,
@@ -234,14 +264,61 @@
         }
     }
 
-    const buttonContainerProps = (name) => {
-        const props = buttonProps(name)
-        return {
-            width: props.width,
-            height: props.height,
-            ...readObjectOption(readButtonOption(name)).container
-        }
+    const ARC_BUTTON = { width: 56, height: 56 }
+    const sizeOf = (name) => {
+        const { width, height } = { ...defaultButtonProps[name], ...(isArc() && name !== "action" ? ARC_BUTTON : {}), ...definedOnly(readObjectOption(readButtonOption(name))) }
+        return { width, height }
     }
+    const arc = computed(() => (isArc() ? arcLayout(
+        sizeOf("action"),
+        shownNames().filter((name) => name !== "action").map((name) => ({ name, ...sizeOf(name) })),
+        { gap: layoutGap(), mirrored: joystickSide() === "right" }
+    ) : null))
+    const clusterProps = () => (arc()
+        ? { width: arc().width, height: arc().height, flexShrink: 0 }
+        : { display: "flex", flexDirection: "row", alignItems: "flex-end", gap: layoutGap() })
+
+    const buttonContainerProps = (name) => ({
+        ...sizeOf(name),
+        flexShrink: 0,
+        ...(arc() ? { positionType: "absolute", ...arc().places[name] } : {}),
+        ...readObjectOption(readButtonOption(name)).container
+    })
+
+    const iconProps = (name) => {
+        const { width, height } = sizeOf(name)
+        const size = Math.round(Math.min(width, height) * 0.6)
+        return { width: size, height: size, positionType: "absolute", left: (width - size) / 2, top: (height - size) / 2, eventMode: "none" }
+    }
+
+    // A picture is only drawn once loaded: before, its size is not known and it would be stretched.
+    const iconTexture = (name) => {
+        const texture = signal(null)
+        let wanted
+        effect(() => {
+            const { icon } = readObjectOption(readButtonOption(name))
+            const url = (typeof icon === "function" ? icon() : icon) || ""
+            if (url === wanted) return
+            wanted = url
+            if (!url) return texture.set(null)
+            Assets.load(url).then(
+                (loaded) => { if (wanted === url) texture.set(loaded) },
+                () => console.warn(`[RPGJS] The icon of the mobile button "${name}" cannot be loaded: ${url}`)
+            )
+        })
+        return texture
+    }
+    const icons = Object.fromEntries(BUTTONS.map(([name]) => [name, iconTexture(name)]))
+    const iconShown = Object.fromEntries(BUTTONS.map(([name]) => [name, computed(() => Boolean(icons[name]()))]))
+    const shownButtons = computed(() => shownNames().map((name) => ({
+        name,
+        component: resolveButtonComponent(name),
+        container: buttonContainerProps(name),
+        props: buttonProps(name),
+        hasIcon: iconShown[name],
+        icon: icons[name],
+        iconProps: iconProps(name)
+    })))
 
     const joystickProps = () => {
         const joystickOptions = readObjectOption(joystick())
