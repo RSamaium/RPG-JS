@@ -8,7 +8,7 @@ import { effect, tick } from "canvasengine"
 import { RpgClientEngine, inject } from "@rpgjs/client"
 import { Container as PixiContainer } from "pixi.js"
 import { StudioTerrainChunkRenderer } from "../terrain-renderer/terrain-chunk-renderer"
-import { createViewportCullKey, getPixiLocalViewportBounds } from "../viewport-culling"
+import { createViewportCullKey, getPixiLocalViewportBounds, getStartViewportBounds } from "../viewport-culling"
 import { markStudioMapReady } from "../../studio-map-readiness"
 
 const { data, debugCollisions, splitWallForeground } = defineProps({
@@ -26,6 +26,8 @@ const { data, debugCollisions, splitWallForeground } = defineProps({
 // and the chunks held change as the camera moves (only the ones in view are drawn), so the terrain was stretched.
 const TERRAIN_CULL_MARGIN = 384
 const TERRAIN_CULL_GRID_SIZE = 128
+/** How long the terrain waits for the position of the hero before it paints what the camera shows. */
+const HERO_POSITION_WAIT_MS = 1000
 const readValue = (value) => typeof value === "function" ? value() : value
 const engine = inject(RpgClientEngine)
 const terrainWorld = new PixiContainer()
@@ -37,11 +39,16 @@ let renderSerial = 0
 let lastCullKey = ""
 let readyMapData = null
 let destroyed = false
+const openedAt = performance.now()
 
 const renderTerrain = async (viewportBounds = getPixiLocalViewportBounds(engine, terrainWorld)) => {
   const mapData = readValue(data)
   if (!mapData) return
   const currentSerial = ++renderSerial
+  if (!readyMapData) {
+    viewportBounds = await waitForStartViewport(mapData, viewportBounds)
+    if (destroyed || currentSerial !== renderSerial) return
+  }
   const options = {
     debugCollisions: readValue(debugCollisions) === true,
     splitWallForeground: readValue(splitWallForeground) === true,
@@ -111,6 +118,18 @@ function destroyTerrainRenderer() {
   lastCullKey = ""
   readyMapData = null
   terrainRenderer.destroy()
+}
+
+async function waitForStartViewport(mapData, view) {
+  const { width, height } = mapData.terrainRenderData ?? mapData
+  const map = { width, height, scale: Number(mapData.params?.scale ?? 1) || 1 }
+  while (performance.now() - openedAt < HERO_POSITION_WAIT_MS) {
+    const start = getStartViewportBounds(engine, view, map)
+    if (start || !view) return start
+    await new Promise((resolve) => setTimeout(resolve, 16))
+    if (destroyed) return view
+  }
+  return view
 }
 
 async function waitForPresentedFrame() {

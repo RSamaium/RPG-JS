@@ -496,6 +496,11 @@ export function getTerrainMorphologyBounds(
   };
 }
 
+/** Room left around the strokes of a feature in its mask, for its edges and its shadow. */
+export function getTerrainMorphologyMaskPadding(feature: StudioTerrainMorphologyFeature): number {
+  return Math.max(40, getTerrainMorphologyHeight(feature) + 24);
+}
+
 export function isTerrainMorphologyPointNearLocalBounds(
   point: { x: number; y: number },
   radius: number,
@@ -2577,7 +2582,7 @@ export class StudioTerrainChunkPainter {
       this.drawTerrainMorphologyLiquidEdge(ctx, feature, data, image);
       return;
     }
-    const parts = this.createTerrainHoleRenderParts(data, feature);
+    const parts = this.createTerrainHoleRenderParts(data, feature, this.getMorphologyArea(data, feature));
     if (!parts) return;
 
     this.drawTerrainMorphologyMaskedColor(
@@ -2921,17 +2926,39 @@ export class StudioTerrainChunkPainter {
     return parts;
   }
 
-  protected createTerrainHoleRenderParts(
+  /**
+   * The part of a large hole needed to draw the chunk being painted, or `null` to use the whole hole. A street that
+   * crosses the map has masks as large as the map, for each worker; a small hole is drawn once for all its chunks.
+   */
+  protected getMorphologyArea(
     data: StudioTerrainRenderData,
     feature: StudioTerrainMorphologyFeature
+  ): StudioTerrainRenderBounds | null {
+    const clip = this.morphologyClipBounds;
+    // The level of a filled hole is read from its whole shape.
+    if (!clip || Number(feature.params.fillHeight) > 0) return null;
+    const height = getTerrainMorphologyHeight(feature);
+    const whole = getTerrainMorphologyBounds(data, feature, getTerrainMorphologyMaskPadding(feature));
+    // Edges, face, depth bands and blurs reach this far from what they are made of.
+    const area = whole && intersectBounds(whole, expandBounds(clip, Math.ceil(height * 2) + 64));
+    if (!whole || !area || whole.width * whole.height <= area.width * area.height * 4) return null;
+    const x = Math.floor(area.x);
+    const y = Math.floor(area.y);
+    return { x, y, width: Math.ceil(area.x + area.width) - x, height: Math.ceil(area.y + area.height) - y };
+  }
+
+  protected createTerrainHoleRenderParts(
+    data: StudioTerrainRenderData,
+    feature: StudioTerrainMorphologyFeature,
+    area: StudioTerrainRenderBounds | null = null
   ): TerrainHoleRenderParts | null {
-    if (this.terrainHoleRenderPartsCache.has(feature)) {
+    if (!area && this.terrainHoleRenderPartsCache.has(feature)) {
       return this.terrainHoleRenderPartsCache.get(feature) ?? null;
     }
 
-    const mask = this.buildTerrainMorphologyMask(data, feature);
+    const mask = this.buildTerrainMorphologyMask(data, feature, area);
     if (!mask) {
-      this.terrainHoleRenderPartsCache.set(feature, null);
+      if (!area) this.terrainHoleRenderPartsCache.set(feature, null);
       return null;
     }
 
@@ -2954,56 +2981,61 @@ export class StudioTerrainChunkPainter {
       smoothness,
       depth: getTerrainMorphologyHeight(feature),
     };
-    this.terrainHoleRenderPartsCache.set(feature, parts);
+    if (!area) this.terrainHoleRenderPartsCache.set(feature, parts);
     return parts;
   }
 
   protected buildTerrainMorphologyMask(
     data: StudioTerrainRenderData,
-    feature: StudioTerrainMorphologyFeature
+    feature: StudioTerrainMorphologyFeature,
+    area: StudioTerrainRenderBounds | null = null
   ): TerrainMorphologyMaskBuffer | null {
-    if (this.morphologyMaskCache.has(feature)) {
+    if (!area && this.morphologyMaskCache.has(feature)) {
       return this.morphologyMaskCache.get(feature) ?? null;
     }
 
-    const bounds = getTerrainMorphologyBounds(data, feature, Math.max(40, getTerrainMorphologyHeight(feature) + 24));
-    if (!bounds) {
+    const whole = getTerrainMorphologyBounds(data, feature, getTerrainMorphologyMaskPadding(feature));
+    const bounds = area ?? whole;
+    if (!bounds || !whole) {
       this.morphologyMaskCache.set(feature, null);
       return null;
     }
 
     const mask = this.createCanvasBuffer(Math.max(1, Math.ceil(bounds.width)), Math.max(1, Math.ceil(bounds.height)), true);
+    // The rough outline of a stroke is drawn from its position in the whole hole: it is the same in every area.
+    mask.ctx.translate(whole.x - bounds.x, whole.y - bounds.y);
     if (feature.operations?.length) {
       for (const operation of feature.operations) {
         if (operation.mode === "erase") {
           mask.ctx.save();
           mask.ctx.globalCompositeOperation = "destination-out";
-          this.drawTerrainMorphologyEraserStrokeMask(mask.ctx, operation.stroke, feature.params, bounds.x, bounds.y);
+          this.drawTerrainMorphologyEraserStrokeMask(mask.ctx, operation.stroke, feature.params, whole.x, whole.y);
           mask.ctx.restore();
         } else {
-          this.drawStructuredTerrainMorphologyStrokeMask(mask.ctx, operation.stroke, feature.params, bounds.x, bounds.y);
+          this.drawStructuredTerrainMorphologyStrokeMask(mask.ctx, operation.stroke, feature.params, whole.x, whole.y, bounds);
         }
       }
     } else {
       for (const stroke of feature.strokes) {
-        this.drawStructuredTerrainMorphologyStrokeMask(mask.ctx, stroke, feature.params, bounds.x, bounds.y);
+        this.drawStructuredTerrainMorphologyStrokeMask(mask.ctx, stroke, feature.params, whole.x, whole.y, bounds);
       }
 
       if (feature.eraserStrokes?.length) {
         mask.ctx.save();
         mask.ctx.globalCompositeOperation = "destination-out";
         for (const stroke of feature.eraserStrokes) {
-          this.drawTerrainMorphologyEraserStrokeMask(mask.ctx, stroke, feature.params, bounds.x, bounds.y);
+          this.drawTerrainMorphologyEraserStrokeMask(mask.ctx, stroke, feature.params, whole.x, whole.y);
         }
         mask.ctx.restore();
       }
     }
+    mask.ctx.setTransform(1, 0, 0, 1, 0, 0);
 
     const result: TerrainMorphologyMaskBuffer = { canvas: mask.canvas, bounds };
     const alphaBounds = getTerrainMorphologyLocalMaskBounds(result);
-    const cached = alphaBounds ? { ...result, alphaBounds } : null;
-    this.morphologyMaskCache.set(feature, cached);
-    return cached;
+    const built = alphaBounds ? { ...result, alphaBounds } : null;
+    if (!area) this.morphologyMaskCache.set(feature, built);
+    return built;
   }
 
   protected drawStructuredTerrainMorphologyStrokeMask(
@@ -3011,7 +3043,8 @@ export class StudioTerrainChunkPainter {
     stroke: StudioTerrainMorphologyFeature["strokes"][number],
     params: StudioTerrainMorphologyFeature["params"],
     offsetX: number,
-    offsetY: number
+    offsetY: number,
+    area: StudioTerrainRenderBounds
   ): void {
     if (stroke.points.length === 0) return;
 
@@ -3032,13 +3065,13 @@ export class StudioTerrainChunkPainter {
       const previous = stroke.points[pointIndex - 1];
 
       if (!previous) {
-        if (isTerrainMorphologyPointNearLocalBounds(point, radius, offsetX, offsetY, ctx.canvas.width, ctx.canvas.height)) {
+        if (isTerrainMorphologyPointNearLocalBounds(point, radius, area.x, area.y, area.width, area.height)) {
           stamp(point.x, point.y);
         }
         continue;
       }
 
-      if (!isTerrainMorphologySegmentNearLocalBounds(previous, point, radius, offsetX, offsetY, ctx.canvas.width, ctx.canvas.height)) {
+      if (!isTerrainMorphologySegmentNearLocalBounds(previous, point, radius, area.x, area.y, area.width, area.height)) {
         continue;
       }
 
