@@ -194,7 +194,7 @@ describe("MMORPG end-to-end", () => {
     expect(currentPlayer.y()).toBe(100);
   });
 
-  test("synchronizes every item and skill given in onConnected", async () => {
+  test("synchronizes the items and skills given in onConnected, then removed and added", async () => {
     let serverPlayer: RpgPlayer | undefined;
     const server = await startMmorpgServer(defineModule<RpgServer>({
       maps: [{ id: "map1" }],
@@ -230,6 +230,14 @@ describe("MMORPG end-to-end", () => {
     serverPlayer!.addItem({ id: "bomb", name: "Bomb" } as any, 2);
     await waitFor(() => currentPlayer.items()[1]?.quantity() === 7, "the new quantity");
     expect(inventory()).toEqual([["Bow", 1], ["Bomb", 7]]);
+
+    serverPlayer!.removeItem("bow", 1);
+    serverPlayer!.forgetSkill("fire");
+    await waitFor(() => currentPlayer.items().length === 1, "the removed item");
+    serverPlayer!.addItem("bow", 3);
+    await waitFor(() => currentPlayer.items().length === 2, "the item added again");
+    expect(inventory()).toEqual([["Bomb", 7], ["Bow", 3]]);
+    expect(currentPlayer.skills().map((skill: any) => skill.name())).toEqual(["Ice"]);
   });
 
   test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {

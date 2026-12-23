@@ -59,4 +59,22 @@ describe("synchronized inventory", () => {
 
     expect(inventory(room)).toEqual([["Potion", 3]]);
   });
+
+  test("cuts the entries removed at the end of the list", () => {
+    const removed = { name: "$delete", icon: "$delete", quantity: "$delete" };
+    const room = new Room();
+    room.receive({ hero: { items: [entry("Bow", 1), entry("Bomb", 5), entry("Potion", 3)] } });
+    room.receive({ hero: { items: [entry("Bomb", 5), entry("Potion", 3), removed] } });
+
+    expect(room.players().hero.items().length).toBe(2);
+    expect(inventory(room)).toEqual([["Bomb", 5], ["Potion", 3]]);
+
+    room.receive({ hero: { items: [null, removed] } });
+    expect(room.players().hero.items().length).toBe(1);
+
+    // A full state keeps an empty entry where the last one was removed.
+    room.receive({ hero: { items: [entry("Bomb", 5), {}] } });
+    expect(room.players().hero.items().length).toBe(1);
+    expect(inventory(room)).toEqual([["Bomb", 5]]);
+  });
 });

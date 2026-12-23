@@ -6,6 +6,23 @@ import type { RpgPlayer, RpgServer } from "../src";
 let fixture: TestingFixture;
 let player: RpgPlayer;
 let clientInventory: () => unknown[];
+let clientPlayer: () => any;
+
+// Array.from() turns holes into undefined entries, so a hole fails instead of being skipped.
+// The client equipments are plain objects, the other entries hold signals.
+const read = (value: any) => (typeof value === "function" ? value() : value);
+const itemsOf = (list: any[]) => Array.from(list, (item) => [read(item?.name), read(item?.quantity)]);
+const skillsOf = (list: any[]) => Array.from(list, (skill) => [read(skill?.name), read(skill?.spCost)]);
+
+/** Sync, then check that the client lists are the server lists, and return the inventory. */
+const syncAndCompare = async () => {
+  await fixture.applySyncToClient();
+  const current = clientPlayer();
+  expect(clientInventory()).toEqual(itemsOf(player.items()));
+  expect(itemsOf(current.equipments())).toEqual(itemsOf(player.equipments()));
+  expect(skillsOf(current.skills())).toEqual(skillsOf(player.skills()));
+  return clientInventory();
+};
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 30));
 
@@ -16,6 +33,13 @@ beforeEach(async () => {
       bow: { name: "Bow" },
       bomb: { name: "Bomb" },
       potion: { name: "Potion" },
+      elixir: { name: "Elixir" },
+      sword: { name: "Sword", _type: "weapon" },
+      shield: { name: "Shield", _type: "armor" },
+      fire: { name: "Fire", spCost: 1, _type: "skill" },
+      ice: { name: "Ice", spCost: 2, _type: "skill" },
+      wind: { name: "Wind", spCost: 3, _type: "skill" },
+      earth: { name: "Earth", spCost: 4, _type: "skill" },
     } as RpgServer["database"],
     player: {
       async onConnected(player: RpgPlayer) {
@@ -34,9 +58,8 @@ beforeEach(async () => {
   const client = await fixture.createClient();
   player = await client.waitForMapChange("map1");
   await fixture.applySyncToClient();
-  clientInventory = () => (client.client.sceneMap.getCurrentPlayer() as any)
-    .items()
-    .map((item: any) => [item.name(), item.quantity()]);
+  clientPlayer = () => client.client.sceneMap.getCurrentPlayer();
+  clientInventory = () => itemsOf(clientPlayer().items());
 });
 
 afterEach(async () => {
@@ -52,4 +75,91 @@ test("a quantity change keeps the other items on the client", async () => {
   await fixture.applySyncToClient();
 
   expect(clientInventory()).toEqual([["Bow", 1], ["Bomb", 6], ["Potion", 2]]);
+});
+
+test("add, remove and add keep the client inventory identical", async () => {
+  player.removeItem("bow", 1);
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2]]);
+
+  player.addItem("elixir", 3);
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2], ["Elixir", 3]]);
+
+  player.addItem("potion", 1);
+  player.removeItem("bomb", 2);
+  expect(await syncAndCompare()).toEqual([["Bomb", 3], ["Potion", 3], ["Elixir", 3]]);
+});
+
+test("several changes in one sync packet keep the last state", async () => {
+  player.addItem("elixir", 1);
+  player.removeItem("bow", 1);
+  player.addItem("sword", 1);
+  player.addItem("sword", 1);
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2], ["Elixir", 1], ["Sword", 2]]);
+
+  player.removeItem("sword", 2);
+  player.addItem("shield", 1);
+  player.removeItem("shield", 1);
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2], ["Elixir", 1]]);
+});
+
+test("the inventory can be emptied and filled again", async () => {
+  player.removeItem("potion", 2);
+  expect(await syncAndCompare()).toEqual([["Bow", 1], ["Bomb", 5]]);
+
+  player.removeItem("bow", 1);
+  player.removeItem("bomb", 5);
+  expect(await syncAndCompare()).toEqual([]);
+
+  player.addItem("elixir", 1);
+  expect(await syncAndCompare()).toEqual([["Elixir", 1]]);
+});
+
+test("a removed item no longer changes the client inventory", async () => {
+  const bow = player.getItem("bow")!;
+  player.removeItem("bow", 1);
+  bow.quantity.set(9);
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2]]);
+});
+
+test("a full sync after a removal does not bring the item back", async () => {
+  player.removeItem("bow", 1);
+  await syncAndCompare();
+  // Nothing is pending: the server sends its whole state, as for a player who joins.
+  expect(await syncAndCompare()).toEqual([["Bomb", 5], ["Potion", 2]]);
+});
+
+test("equipments stay identical when equipping, unequipping and changing quantities", async () => {
+  for (const id of ["sword", "shield"]) {
+    player.addItem(id, 1);
+    player.equip(id);
+  }
+  await syncAndCompare();
+
+  player.addItem("sword", 1);
+  await syncAndCompare();
+
+  player.equip("sword", false);
+  await syncAndCompare();
+  expect(itemsOf(clientPlayer().equipments())).toEqual([["Shield", 1]]);
+
+  player.addItem("sword", 1);
+  player.addItem("shield", 1);
+  await syncAndCompare();
+
+  player.equip("sword");
+  player.removeItem("bow", 1);
+  await syncAndCompare();
+  expect(itemsOf(clientPlayer().equipments())).toEqual([["Shield", 2], ["Sword", 3]]);
+});
+
+test("skills stay identical after learn, forget and learn", async () => {
+  for (const id of ["fire", "ice", "wind"]) player.learnSkill(id);
+  await syncAndCompare();
+
+  player.forgetSkill("fire");
+  await syncAndCompare();
+
+  player.learnSkill("earth");
+  await syncAndCompare();
+  expect(skillsOf(clientPlayer().skills())).toEqual([["Ice", 2], ["Wind", 3], ["Earth", 4]]);
 });

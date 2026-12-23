@@ -5,6 +5,7 @@ import type { ItemClass, ItemInstance } from "@rpgjs/database";
 import { RpgPlayer } from "./Player";
 import type { ElementAffinity } from "./ElementManager";
 import type { StateApplication } from "./StateManager";
+import { removeFromSyncedList, setInventoryPath, updateInventoryItem } from "./syncedList";
 
 // Ajout des enums manquants
 enum Effect {
@@ -416,12 +417,14 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       if (existingItem) {
         // Item already exists, update quantity and merge properties
         instance = existingItem;
-        instance.quantity.update((it) => it + nb);
-        
-        // Update item properties from merged data (e.g., name, description, price)
-        if (data.name !== undefined) {
-          instance.name.set(data.name);
-        }
+        updateInventoryItem(this, instance, () => {
+          instance.quantity.update((it) => it + nb);
+          if (data.name !== undefined) {
+            instance.name.set(data.name);
+          }
+        });
+
+        // Update item properties from merged data (e.g., description, price)
         if (data.description !== undefined) {
           instance.description.set(data.description);
         }
@@ -463,9 +466,9 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       const currentNb: number = this.items()[itemIndex].quantity();
       const item = this.items()[itemIndex];
       if (currentNb - nb <= 0) {
-        this.items().splice(itemIndex, 1);
+        removeFromSyncedList(this, "items", itemIndex);
       } else {
-        this.items()[itemIndex].quantity.update((it) => it - nb);
+        updateInventoryItem(this, item, () => item.quantity.update((it) => it - nb));
       }
       // Call onRemove hook - use stored instance if available
       const hookTarget = (item as any)._itemInstance || item;
@@ -659,10 +662,11 @@ export function WithItemManager<TBase extends PlayerCtor>(Base: TBase) {
       (item as any).equipped = equipState;
       if (!equipState) {
         const index = this.equipments().findIndex((it) => it.id() == item.id());
-        this.equipments().splice(index, 1);
+        if (index !== -1) removeFromSyncedList(this, "equipments", index);
       } else {
         this.equipments().push(item);
       }
+      for (const entry of [item, ...this.equipments()]) setInventoryPath(this, entry);
       // Call onEquip hook - use stored instance if available
       const hookTarget = (item as any)._itemInstance || item;
       void (this as any).runHook("onEquip", [this, equipState], hookTarget);

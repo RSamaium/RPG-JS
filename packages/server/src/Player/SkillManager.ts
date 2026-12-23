@@ -8,6 +8,7 @@ import {
 import { SkillLog } from "../logs";
 import { RpgPlayer } from "./Player";
 import { Effect } from "./EffectManager";
+import { removeFromSyncedList } from "./syncedList";
 
 /**
  * Type for skill class constructor
@@ -615,7 +616,7 @@ export function WithSkillManager<TBase extends PlayerCtor>(Base: TBase): TBase {
       
       const skillEntry = (this as any).skills()[index];
       const skillData = this._getSkillSnapshot(skillEntry);
-      (this as any).skills().splice(index, 1);
+      removeFromSyncedList(this, "skills", index);
       
       // Call onForget hook
       const hookTarget =
