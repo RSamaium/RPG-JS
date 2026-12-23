@@ -1,4 +1,5 @@
 import Canvas from "./components/scenes/canvas.ce";
+import { warmNextTexture } from "./services/textureWarmup";
 import BuiltinSceneMap from "./components/scenes/draw-map.ce";
 import { inject } from './core/inject'
 import { signal, bootstrapCanvas, Howl, Howler, trigger, type Trigger, type ControlsDirective } from "canvasengine";
@@ -569,6 +570,7 @@ export class RpgClientEngine<T = any> {
       this.stepClientPhysicsTick();
       this.projectiles.step();
       this.flushPendingMovePath();
+      warmNextTexture(this.renderer);
       this.hooks.callHooks("client-engine-onStep", this, tick).subscribe();
 
       // Clean up old prediction states and input history every 60 ticks (approximately every second at 60fps)
