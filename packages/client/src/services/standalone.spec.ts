@@ -72,6 +72,29 @@ describe("standalone websocket bridge", () => {
     expect(provider.useFactory(context).deferConnection).toBe(true);
   });
 
+  test("closes the connection of the room that the player leaves", async () => {
+    const calls: string[] = [];
+    class Server {
+      subRoom = { onStart: vi.fn() };
+      constructor(public room: any) {}
+      async onStart() {}
+      async onConnect() {
+        calls.push(`connect ${this.room.id}`);
+      }
+      async onClose(conn: any) {
+        calls.push(`close ${this.room.id} ${conn.sessionId} ${this.room.clients.size}`);
+      }
+    }
+    const provider = provideRpg(Server).find((entry: any) => entry.provide === WebSocketToken) as any;
+    const socket = provider.useFactory(new Context());
+
+    await socket.connection();
+    socket.updateProperties({ room: "map-village" });
+    await socket.reconnect();
+
+    expect(calls).toEqual(["connect lobby-1", "close lobby-1 player-client-id 0", "connect map-village"]);
+  });
+
   test("reconnects standalone rooms with updated room and query", async () => {
     const connects: Array<{ roomId: string; url: string; sessionId: string }> = [];
     class Server {
