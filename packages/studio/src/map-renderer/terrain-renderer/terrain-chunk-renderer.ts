@@ -192,6 +192,8 @@ export class StudioTerrainWallOcclusionRenderer {
       : createStudioTerrainRenderData(map);
     const version = `${data.version}|wall-occlusion:v1`;
     if (version === this.renderVersion) {
+      // What is being painted for another state is not wanted any more.
+      this.inflight = null;
       return this.sprites;
     }
 
@@ -199,6 +201,11 @@ export class StudioTerrainWallOcclusionRenderer {
     if (this.inflight?.version === version) return this.inflight.promise;
     const promise = (async () => {
       const nextSprites = await this.renderer.createWallOcclusionSprites(map);
+      if (this.inflight?.promise !== promise) {
+        // A more recent state was asked for meanwhile: it is the one to show.
+        for (const sprite of nextSprites) sprite.destroy({ texture: true });
+        return this.inflight?.promise ?? this.sprites;
+      }
       this.clearSprites();
       this.sprites = nextSprites;
       this.renderVersion = version;
@@ -246,12 +253,19 @@ export class StudioTerrainWallShadowRenderer {
     const style = resolveStudioTerrainWallShadowStyle(data, lighting);
     const version = `${data.version}|wall-shadow:v4|${JSON.stringify(style)}`;
     if (version === this.renderVersion) {
+      // What is being painted for another state is not wanted any more.
+      this.inflight = null;
       return this.sprites;
     }
 
     if (this.inflight?.version === version) return this.inflight.promise;
     const promise = (async () => {
       const nextSprites = style ? await this.renderer.createWallShadowSprites(map, lighting) : [];
+      if (this.inflight?.promise !== promise) {
+        // A more recent state was asked for meanwhile: it is the one to show.
+        for (const sprite of nextSprites) sprite.destroy({ texture: true });
+        return this.inflight?.promise ?? this.sprites;
+      }
       this.clearSprites();
       this.sprites = nextSprites;
       this.renderVersion = version;
@@ -384,6 +398,8 @@ export function setStudioTerrainChunkSize(size: number | undefined): void {
 }
 
 const CHUNK_APPEAR_MS = 160;
+/** Workers started by a renderer before it paints on the page for good: one that stopped does not slow the game down for ever. */
+const MAX_WORKER_STARTS = 3;
 
 export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   private readonly world: PixiContainer;
@@ -400,6 +416,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
   private waterAnimationElapsed = 0;
   private worker: TerrainWorkerLanes | null = null;
   private workerDisabled = false;
+  private workerStartsLeft = MAX_WORKER_STARTS;
   private chunkTokenCounter = 0;
   private chunkTokens = new Map<string, number>();
   private inflightChunks = new Map<string, { signature: string; done: Promise<void> }>();
@@ -554,15 +571,16 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
       try {
         const bounds = this.getChunkBounds(key, data);
         let painted: { canvas: HTMLCanvasElement; water: TerrainWaterOverlayData | null } | null = null;
-        if (this.worker) {
+        const worker = this.getWorker();
+        if (worker) {
           try {
             if (this.workerData !== data) {
-              this.worker.setData(data, collisions, splitWallForeground);
+              worker.setData(data, collisions, splitWallForeground);
               this.workerData = data;
             }
             // The workers paint the next chunks while this thread builds the sprite of the one that has just arrived.
             const current = this.askWorkerToPaint(key, bounds, signature);
-            for (const nextKey of orderedKeys.slice(index + 1, index + 1 + this.worker.ahead)) {
+            for (const nextKey of orderedKeys.slice(index + 1, index + 1 + worker.ahead)) {
               if (!wantsPaint(nextKey)) continue;
               this.askWorkerToPaint(nextKey, this.getChunkBounds(nextKey, data), signature).catch(() => undefined);
             }
@@ -570,8 +588,8 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
             painted = await current;
             this.paintRequests.delete(key);
           } catch {
-            // No worker for this page (blocked, cloning failed...): paint here, as before.
-            this.disableWorker();
+            // This worker stopped (blocked, cloning failed...): paint here, and let another one take the next chunk.
+            if (this.worker === worker) this.disableWorker();
           }
           if (isStale()) return;
         }
@@ -774,7 +792,8 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     this.worker?.dispose();
     this.worker = null;
     this.workerData = null;
-    this.workerDisabled = true;
+    this.workerStartsLeft -= 1;
+    this.workerDisabled = this.workerStartsLeft <= 0;
   }
 
   private async loadChunkImages(
@@ -969,12 +988,13 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     request: { type: "walls-occlusion"; sliceWidth: number } | { type: "walls-shadow"; style: StudioTerrainWallShadowStyle },
     paintHere: () => Promise<TerrainWallSlice[]>
   ): Promise<TerrainWallSlice[]> {
-    const worker = this.getWorker();
-    if (worker) {
+    for (let worker = this.getWorker(); worker; worker = this.getWorker()) {
       try {
         return await worker.paintWalls(data, request);
       } catch {
-        this.disableWorker();
+        if (this.destroyed) return [];
+        // Another request may already have replaced the worker that failed.
+        if (this.worker === worker) this.disableWorker();
       }
     }
     return paintHere();

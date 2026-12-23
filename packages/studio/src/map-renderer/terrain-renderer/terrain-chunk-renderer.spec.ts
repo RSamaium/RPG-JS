@@ -5,7 +5,9 @@ import {
   shouldRenderTerrainGridWithSoftMasks,
   StudioTerrainChunkRenderer,
   StudioTerrainWallOcclusionRenderer,
+  StudioTerrainWallShadowRenderer,
 } from "./terrain-chunk-renderer";
+import { TerrainWorkerClient } from "./terrain-worker-client";
 
 function createTerrainMap(width = 2304, height = 768) {
   return {
@@ -612,5 +614,93 @@ describe("StudioTerrainChunkRenderer sketch", () => {
     expect(last.alpha).toBe(1);
     expect(sketch()).toBeUndefined();
     renderer.destroy();
+  });
+});
+
+describe("StudioTerrainChunkRenderer worker recovery", () => {
+  const painted = () => ({ canvas: {} as HTMLCanvasElement, water: null });
+  const lane = (paint: () => Promise<unknown>) => ({
+    setData: () => undefined,
+    sketch: async () => { throw new Error("no sketch"); },
+    paintWalls: async () => paint(),
+    paint,
+    dispose: vi.fn(),
+  });
+  const failing = () => lane(async () => { throw new Error("worker stopped"); });
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("starts another worker after one stopped", async () => {
+    const create = vi.spyOn(TerrainWorkerClient, "create")
+      .mockReturnValueOnce(failing() as any)
+      .mockImplementation(() => lane(async () => painted()) as any);
+    const { renderer } = createInstrumentedRenderer();
+    const here = vi.spyOn(renderer as any, "paintChunkLayers").mockImplementation(painted);
+
+    await renderer.renderMap(createTerrainMap());
+
+    expect((renderer as any).chunks.size).toBe(3);
+    expect(create.mock.calls.length).toBeGreaterThan(1);
+    // Only the chunk the first worker failed on is painted by the page.
+    expect(here).toHaveBeenCalledTimes(1);
+  });
+
+  it("paints on the page for good after three workers stopped", async () => {
+    vi.spyOn(TerrainWorkerClient, "create").mockImplementation(() => failing() as any);
+    const { renderer } = createInstrumentedRenderer();
+    const here = vi.spyOn(renderer as any, "paintChunkLayers").mockImplementation(painted);
+
+    await renderer.renderMap(createTerrainMap(768 * 6, 768));
+
+    expect(here).toHaveBeenCalledTimes(6);
+    expect((renderer as any).workerDisabled).toBe(true);
+  });
+
+  it("paints the walls with another worker when the first one stopped", async () => {
+    vi.spyOn(TerrainWorkerClient, "create")
+      .mockReturnValueOnce(failing() as any)
+      .mockImplementation(() => lane(async () => []) as any);
+    const { renderer } = createInstrumentedRenderer();
+    const here = vi.fn(async () => []);
+
+    await (renderer as any).paintWalls({}, { type: "walls-occlusion", sliceWidth: 24 }, here);
+
+    expect(here).not.toHaveBeenCalled();
+  });
+});
+
+describe("walls asked for again in another state while they are painted", () => {
+  /** Two states asked one after the other; the first is painted last. */
+  async function overlap(walls: { renderMap(map: any): Promise<any[]> }, method: "createWallOcclusionSprites" | "createWallShadowSprites") {
+    const sprite = (label: string) => ({ label, destroyed: false, destroy: vi.fn() });
+    const old = sprite("old");
+    const recent = sprite("recent");
+    const answers = new Map<string, (sprites: unknown[]) => void>();
+    vi.spyOn(StudioTerrainChunkRenderer.prototype, method).mockImplementation(((map: any) =>
+      new Promise((resolve) => answers.set(map.terrainRenderData.version, resolve))) as any);
+    const at = (version: string) => {
+      const map = createTerrainMap();
+      map.terrainRenderData.version = version;
+      return map;
+    };
+    const first = walls.renderMap(at("one"));
+    const second = walls.renderMap(at("two"));
+    answers.get("two")!([recent]);
+    expect(await second).toEqual([recent]);
+    answers.get("one")!([old]);
+    expect(await first).toEqual([recent]);
+    expect(old.destroy).toHaveBeenCalled();
+    expect(recent.destroy).not.toHaveBeenCalled();
+    expect(await walls.renderMap(at("two"))).toEqual([recent]);
+  }
+
+  afterEach(() => vi.restoreAllMocks());
+
+  it("shows the most recent walls", () => overlap(new StudioTerrainWallOcclusionRenderer(), "createWallOcclusionSprites"));
+
+  it("shows the most recent wall shadows", () => {
+    const shadows = new StudioTerrainWallShadowRenderer();
+    const lighting = { sun: { enabled: true }, shadows: { enabled: true } } as any;
+    return overlap({ renderMap: (map) => shadows.renderMap(map, lighting) }, "createWallShadowSprites");
   });
 });
