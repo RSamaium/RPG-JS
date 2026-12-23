@@ -92,6 +92,7 @@
   import { normalizeEventComponent } from "../Game/EventComponentResolver";
   import Hit from "./effects/hit.ce";
   import PlayerComponents from "./player-components.ce";
+  import { resumePosition } from "./recoil-smoothing";
   import InteractionComponents from "./interaction-components.ce";
   import { RpgGui } from "../Gui/Gui";
   import { getCanMoveValue } from "../utils/readPropValue";
@@ -393,7 +394,7 @@
   const activeDirectionKeys = new Map();
   const activeControlDirections = new Map();
   const activeControlDirectionReleaseTimers = new Map();
-  const CONTROL_DIRECTION_RELEASE_GRACE_MS = 160;
+  const CONTROL_DIRECTION_RELEASE_GRACE_MS = 80; // longer than the 50 ms between two moves of the joystick
   // `diagonalMovement` of the client: the directions held now, in the order they were pressed (no release grace)
   const diagonalMovement = () => client.globalConfig?.diagonalMovement === true;
   const heldMoveDirections = new Map();
@@ -562,8 +563,9 @@
       activeControlDirectionReleaseTimers.delete(name);
       activeControlDirections.delete(name);
       publishMobileDebug("control:release", { name });
-      if (!hasHeldDirection() && animationName() === 'stand') {
-        realAnimationName.set('stand');
+      if (!hasHeldDirection()) {
+        // Nothing else may change from now on: a blow that ended during this delay left the walk playing
+        refreshAnimation();
         publishMobileDebug("stand:set", { reason: "controlRelease" });
       }
     }, CONTROL_DIRECTION_RELEASE_GRACE_MS));
@@ -748,6 +750,16 @@
     const remote = isMe() ? 0 : remoteSmoothingY.duration(smoothY(), value, now);
     smoothY.set(value, { duration: recoil || remote });
   });
+
+  // Once the map itself has left its freeze: before, CanvasEngine would pause the position again
+  const resumePositionsAfterFreeze = () => queueMicrotask(() => {
+    if (client.gamePause() || client.visualPause()) return;
+    resumePosition(smoothX);
+    resumePosition(smoothY);
+  });
+  const freezeSubscriptions = [client.gamePause, client.visualPause].map((pause) =>
+    pause.observable.subscribe((frozen) => { if (!frozen) resumePositionsAfterFreeze(); })
+  );
   
   // A frame with a `footAnchor` (the ground point of the character in its cell) is placed so that point
   // sits at the bottom center of the hitbox: the animations of a character (stand, walk...) then keep the
@@ -1309,10 +1321,19 @@
     }
   });
 
+  let isMovingOnScreen = false;
+  const refreshAnimation = () => {
+    realAnimationName.set(resolveCharacterAnimation(
+      animationName(), isMovingOnScreen, hasHeldDirection(), canControls(), sprite.animationFixed || sprite.knockbackActive(),
+      sprite.animationPlayback()?.name, isCurrentPlayer(),
+    ));
+  };
+
   const animationMovementSubscription = combineLatest([
     animationChange$, moving$, sprite.animationPlayback.observable,
     sprite._animationFixed.observable, sprite._canMove.observable, sprite.knockbackActive.observable,
   ]).subscribe(([curr, isMoving, playback]) => {
+    isMovingOnScreen = isMoving;
     realAnimationName.set(resolveCharacterAnimation(
       curr, isMoving, hasHeldDirection(), canControls(), sprite.animationFixed || sprite.knockbackActive(), playback?.name, isCurrentPlayer(),
     ));
@@ -1381,6 +1402,7 @@
     activeControlDirectionReleaseTimers.forEach(timer => clearTimeout(timer));
     activeControlDirectionReleaseTimers.clear();
     xSubscription.unsubscribe();
+    freezeSubscriptions.forEach((subscription) => subscription.unsubscribe());
     ySubscription.unsubscribe();
     await lastValueFrom(hooks.callHooks("client-sprite-onDestroy", sprite)) 
     await lastValueFrom(hooks.callHooks("client-sceneMap-onRemoveSprite", client.sceneMap, sprite))
