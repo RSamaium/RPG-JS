@@ -686,6 +686,23 @@ describe("BattleAi behavior tree", () => {
     ai.destroy();
   });
 
+  test("leaves a player who lost the connection", () => {
+    vi.useFakeTimers();
+    const event = createEvent();
+    event.attachShape.mockReturnValue({ id: "vision_monster-1" });
+    let connected = true;
+    const player = { ...createPlayer(), hp: 10, x: vi.fn(() => 20), y: vi.fn(() => 0), isConnected: () => connected };
+    const ai = new BattleAi(event as any);
+
+    ai.onDetectInShape(player as any, {});
+    expect(ai.getTarget()).toBe(player);
+
+    connected = false;
+    vi.advanceTimersByTime(100);
+    expect(ai.getTarget()).toBeNull();
+    ai.destroy();
+  });
+
   test("can target hostile BattleAi events by faction", () => {
     vi.useFakeTimers();
     const event = createEvent();
