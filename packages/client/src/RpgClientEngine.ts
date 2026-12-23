@@ -44,6 +44,7 @@ import { RpgClientInteractions } from "./services/interactions";
 import { normalizeRoomMapId } from "./utils/mapId";
 import { applySyncedHitboxPayload } from "./utils/syncHitbox";
 import { applySyncedParamPayload } from "./utils/syncParams";
+import { normalizeSyncedLists } from "./utils/syncLists";
 import { EventComponentResolverRegistry, type EventComponentResolver } from "./Game/EventComponentResolver";
 import { RpgClientBuiltinI18n } from "./i18n";
 import { dismissStartupSplash, setStartupSplashLabel } from "./services/splash";
@@ -1166,6 +1167,9 @@ export class RpgClientEngine<T = any> {
         ? ack
         : undefined;
     const { payload, localPredictionSnapshot, serverDrivenMovement } = this.prepareSyncPayload(data, normalizedAck);
+    for (const kind of ["players", "events"] as const) {
+      if (payload[kind]) payload[kind] = normalizeSyncedLists(payload[kind], this.sceneMap[kind]?.());
+    }
     load(this.sceneMap, payload, true);
     applySyncedHitboxPayload(this.sceneMap, payload);
 
