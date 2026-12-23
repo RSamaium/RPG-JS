@@ -77,3 +77,10 @@
     return v ? t("rpg.time.hud", { day: v.day, time: v.clock, phase: t("rpg.time.phase." + v.phase) }) : "";
   });
 </script>
+
+<style>
+  /* Pixi sets pointer-events: auto on the element of every DOMContainer: this one fills the screen and would take the touches of the game. */
+  .rpg-time-hud-root {
+    pointer-events: none !important;
+  }
+</style>
