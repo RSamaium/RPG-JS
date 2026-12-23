@@ -1,5 +1,35 @@
 # @rpgjs/vite
 
+## 5.0.9
+
+### Patch Changes
+
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 8ee66b6: RPGJS now uses `@signe/room` 3.4.0, `@signe/sync` 3.2.1 and `@signe/reactive` 3.2.1:
+
+  - `npm audit` no longer reports `zod` and `fflate`: they move to patched versions (`zod` 4, `fflate` 0.8.4).
+  - `@Action` and `@Request` accept a Zod 3 or a Zod 4 schema, so a game keeps the version it uses.
+  - a `@Request` route matches the whole path: `/status` no longer answers `/status/extra`. A game that relied on the start of the path only must declare the full route.
+
+- Updated dependencies [edf3582]
+- Updated dependencies [19f8a68]
+- Updated dependencies [7c01d13]
+- Updated dependencies [81b8951]
+- Updated dependencies [c2e2da3]
+- Updated dependencies [f3c683b]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [1cdd441]
+- Updated dependencies [460ce6a]
+  - @rpgjs/server@5.5.1
+
 ## 5.0.8
 
 ### Patch Changes

@@ -1,5 +1,47 @@
 # @rpgjs/server
 
+## 5.5.1
+
+### Patch Changes
+
+- edf3582: Damage: a parameter that only the attacker has, such as an attack value added with `addParameter()`, counts in the damage formulas. It was read as 0 when its opponent did not have it.
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 7c01d13: Attacking while walking no longer moves the character back. The client now predicts the blows of a combo with the rule of the server, and the server keeps the moves it receives during a short lock instead of dropping them.
+
+  The character stops walking when the player stops. It could walk on the spot after a blow ended while the stick was released, or after a recoil on a map frozen by a hit-stop, which also left it drawn beside its real position.
+
+- 81b8951: Keep the client inventory, equipments, skills and states identical to the server after `removeItem()`, `equip(id, false)`, `forgetSkill()` and `removeState()`. A removal left a hole in the client list, and the next addition replaced another entry. A quantity change of an equipped item now updates the client inventory too.
+
+  Fix a client crash when several states are given to a player in `onConnected`, and synchronize the states defined with a class when they are added.
+
+  Keep the id of a state after a map change or a save, so `removeState("poison")` no longer throws `STATE_NOT_APPLIED` for a state defined as plain data without an `id`, or with a class.
+
+  Stop an item from being equipped twice, which counted its parameters twice: `removeItem()` now unequips an equipped item when the last one is removed, and an equipped item is still marked as equipped after a map change or a load.
+
+- c2e2da3: Load the module `database` in the lobby before `onConnected` in MMORPG mode. `player.addItem("bow")` by id no longer throws `The ID=bow data is not found in the database` nor closes the connection: it now works as in standalone mode. A `database` function is now also called with the lobby room, which has no map data.
+- f3c683b: `provideClientModules()` and `provideServerModules()` accept the type of the module that `withTimeManager()` returns, as the guide shows.
+- 8ee66b6: RPGJS now uses `@signe/room` 3.4.0, `@signe/sync` 3.2.1 and `@signe/reactive` 3.2.1:
+
+  - `npm audit` no longer reports `zod` and `fflate`: they move to patched versions (`zod` 4, `fflate` 0.8.4).
+  - `@Action` and `@Request` accept a Zod 3 or a Zod 4 schema, so a game keeps the version it uses.
+  - a `@Request` route matches the whole path: `/status` no longer answers `/status/extra`. A game that relied on the start of the path only must declare the full route.
+
+- 1cdd441: Online, a player teleported while it stands still is shown at its new position at once, not after its next step. The server kept acknowledging the position before the teleport, and on a new map the client ignored the corrections of the server until the first movement.
+- 460ce6a: The time manager sends only the time at each new minute of the game. It sent the whole map again, which froze a busy map for an instant every second.
+- Updated dependencies [81b8951]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [1cdd441]
+  - @rpgjs/common@5.4.1
+  - @rpgjs/physic@5.1.3
+
 ## 5.5.0
 
 ### Minor Changes

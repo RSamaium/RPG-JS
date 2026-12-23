@@ -1,5 +1,24 @@
 # @rpgjs/studio
 
+## 5.6.1
+
+### Patch Changes
+
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 6d90d52: A map opens faster: its terrain is painted around the hero from the start, and a hole that crosses the map (the streets of a city) is only drawn around the chunk being painted instead of at the size of the map in every worker.
+- e7f38f8: The terrain of a Studio map loads faster and no longer shows its chunks one by one. Several workers paint at once, a chunk leaves out the terrains it does not have, no chunk is painted twice when the camera moves, and the map is ready as soon as what is seen is painted. A sketch of the map lies under the chunks that are missing.
+- 3d6bd91: A map crossed by a river or lined with a long wall takes less memory: the canvases that only help to paint them are released as soon as they are used, the edges of a liquid are made around the chunk being painted instead of at the size of the whole river, and the worker that paints the walls is closed once it is idle.
+- 481c20b: A terrain worker that stops is replaced (three times at most) instead of leaving all the painting to the page for the rest of the game. Walls and wall shadows painted for an outdated state of the terrain no longer replace the most recent ones.
+- 7634984: The weather of a Studio map was drawn twice, by the map scene of `@rpgjs/client` and by the map component of `@rpgjs/studio`, with two movements. The scene alone draws it now; a view without a scene (`<MapView />`) still draws its own. The scene also draws the weather whose `preset` is `custom` (the effect with its own params), and applies `params.opacity`.
+
 ## 5.6.0
 
 ### Minor Changes

@@ -1,5 +1,24 @@
 # @rpgjs/action-battle
 
+## 5.3.4
+
+### Patch Changes
+
+- ca524ee: Online, the enemies leave a player who lost the connection and turn to the others.
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 6425851: The client no longer shows an attack, nor sends a dodge, when `enabled` turns the module off for the player. The function given to `enabled` is now called on the client too.
+- 7c01d13: Attacking while walking no longer moves the character back. The client now predicts the blows of a combo with the rule of the server, and the server keeps the moves it receives during a short lock instead of dropping them.
+
+  The character stops walking when the player stops. It could walk on the spot after a blow ended while the stick was released, or after a recoil on a map frozen by a hit-stop, which also left it drawn beside its real position.
+
 ## 5.3.3
 
 ### Patch Changes
