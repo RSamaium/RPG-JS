@@ -19,6 +19,6 @@ minimumReleaseAgeExclude:
   - 'canvasengine@2.5.0 || 2.5.1 || 2.5.2 || 2.6.0 || 2.7.1'
   - '@signe/di@3.1.1'
   - '@signe/reactive@3.2.0 || 3.2.1'
-  - '@signe/room@3.2.1 || 3.3.0'
-  - '@signe/sync@3.2.0'
+  - '@signe/room@3.2.1 || 3.3.0 || 3.4.0'
+  - '@signe/sync@3.2.0 || 3.2.1'
   - vite@8.1.1

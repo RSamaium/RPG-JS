@@ -225,11 +225,11 @@ importers:
         specifier: 3.1.1
         version: 3.1.1
       '@signe/room':
-        specifier: 3.3.0
-        version: 3.3.0(react@19.2.7)
+        specifier: 3.4.0
+        version: 3.4.0(react@19.2.7)
       '@signe/sync':
-        specifier: 3.2.0
-        version: 3.2.0(react@19.2.7)
+        specifier: 3.2.1
+        version: 3.2.1(react@19.2.7)
       canvasengine:
         specifier: ^2.7.1
         version: 2.7.1(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7)
@@ -265,11 +265,11 @@ importers:
         specifier: 3.1.1
         version: 3.1.1
       '@signe/reactive':
-        specifier: 3.2.0
-        version: 3.2.0
+        specifier: 3.2.1
+        version: 3.2.1
       '@signe/sync':
-        specifier: 3.2.0
-        version: 3.2.0(react@19.2.7)
+        specifier: 3.2.1
+        version: 3.2.1(react@19.2.7)
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
@@ -402,20 +402,20 @@ importers:
         specifier: 3.1.1
         version: 3.1.1
       '@signe/reactive':
-        specifier: 3.2.0
-        version: 3.2.0
+        specifier: 3.2.1
+        version: 3.2.1
       '@signe/room':
-        specifier: 3.3.0
-        version: 3.3.0(react@19.2.7)
+        specifier: 3.4.0
+        version: 3.4.0(react@19.2.7)
       '@signe/sync':
-        specifier: 3.2.0
-        version: 3.2.0(react@19.2.7)
+        specifier: 3.2.1
+        version: 3.2.1(react@19.2.7)
       rxjs:
         specifier: ^7.8.2
         version: 7.8.2
       zod:
-        specifier: ^4.4.3
-        version: 4.4.3
+        specifier: ^4.6.7
+        version: 4.6.7
     devDependencies:
       '@rpgjs/testing':
         specifier: workspace:*
@@ -669,14 +669,14 @@ importers:
         specifier: 3.1.1
         version: 3.1.1
       '@signe/reactive':
-        specifier: 3.2.0
-        version: 3.2.0
+        specifier: 3.2.1
+        version: 3.2.1
       '@signe/room':
-        specifier: 3.3.0
-        version: 3.3.0(react@19.2.7)
+        specifier: 3.4.0
+        version: 3.4.0(react@19.2.7)
       '@signe/sync':
-        specifier: 3.2.0
-        version: 3.2.0(react@19.2.7)
+        specifier: 3.2.1
+        version: 3.2.1(react@19.2.7)
       '@types/node':
         specifier: ^25.9.3
         version: 25.9.3
@@ -3173,17 +3173,14 @@ packages:
   '@signe/di@3.1.1':
     resolution: {integrity: sha512-cwfh9NunVh6hHX6jmqsnAQhEbc11guYxHmnnEVJiy7BPGiHsQcqr1kHAt/jbexyoFf1j9lsN8HcuQ+wWoEwi4Q==}
 
-  '@signe/reactive@3.2.0':
-    resolution: {integrity: sha512-CVAv8PC31s+SmOOm96/Nde9WYRCCqMtE/e0QYrbLnJD9Fuq8pueHlgfYNrghZmSSTWyqyeto+iD2W5cyPvCbXQ==}
-
   '@signe/reactive@3.2.1':
     resolution: {integrity: sha512-/wErLlh/3DbhoM2W9dZwpe9ADlVb4pjmv3lgrk4ZzTjcc3MMbPTtpLa5Wa07oMTHDbpJ3JlOEU1miF5P8cHo3Q==}
 
-  '@signe/room@3.3.0':
-    resolution: {integrity: sha512-lEPWTN2ZtLVx58EXOhqXZlUqJCoJwav5Q9uGit6S1X10GRRGO98TFu8YOo3GWLpWQnSztDiqpaUaaeCoBNWduA==}
+  '@signe/room@3.4.0':
+    resolution: {integrity: sha512-nA3RRxECjUijXTvwQI1Iquc0xblJa4uepFMjqvqdIC8F3ZmLl25Xi+D5KGHOHuaShv636sv658KMGhl+chOi3A==}
 
-  '@signe/sync@3.2.0':
-    resolution: {integrity: sha512-RKip33sY6x5Ur/pETHMbJUn/94aOegdqViQ0hguTMAQ5kqeivPjzQjgysZIj13G2ctNbVSanTcUU7eI68RX/nw==}
+  '@signe/sync@3.2.1':
+    resolution: {integrity: sha512-2a0mPoFmjfIDvUzuxe+5+XpaKa2QJ3s8j1mSwlg76G9pMLJFaoSYXLJzVuITQJLjXJjOpmB9eK558CFWzAqL4Q==}
 
   '@sindresorhus/merge-streams@4.0.0':
     resolution: {integrity: sha512-tlqY9xq5ukxTUZBmoOp+m61cqwQD5pHJtFY3Mn8CA8ps6yghLH/Hw8UPdqg4OLmFW3IFlcXnQNmo/dh8HzXYIQ==}
@@ -4020,11 +4017,11 @@ packages:
       picomatch:
         optional: true
 
-  fflate@0.8.2:
-    resolution: {integrity: sha512-cPJU47OaAoCbg0pBvzsgpTPhmhqI5eJjh/JIu8tPj5q+T7iLvW/JAYUqmE7KOB4R1ZyEhzBaIQpQpardBF5z8A==}
-
   fflate@0.8.3:
     resolution: {integrity: sha512-tbZNuJrLwGUp3zshBtdy4W+ORxZuIh8a5ilyIEQDC5rY1f3U20JMry0Ll3WBzU58EZKsEuJFXhb5gwv8CsPvgA==}
+
+  fflate@0.8.4:
+    resolution: {integrity: sha512-31zLjOeUJqsPvFbeH42HtJbWsD1yuoqmx8qkBr34rC7FbWbN8R8wdFydoXLcT2zM+LjOdXZxUQ6e7lcub5vuoQ==}
 
   figures@6.1.0:
     resolution: {integrity: sha512-d+l3qxjSesT4V7v2fh+QnmFnUWv9lSpjarhShNTgBOfA0ttejbQUAlHLitbjkoRiDulW0OPoQPYIGhIC8ohejg==}
@@ -5842,8 +5839,8 @@ packages:
   zod@3.25.76:
     resolution: {integrity: sha512-gzUt/qt81nXsFGKIFcC3YnfEAx5NkunCfnDlvuBSSFS02bcXu4Lmea0AFIUwbLWxWPx3d9p8S5QoaujKcNQxcQ==}
 
-  zod@4.4.3:
-    resolution: {integrity: sha512-ytENFjIJFl2UwYglde2jchW2Hwm4GJFLDiSXWdTrJQBIN9Fcyp7n4DhxJEiWNAJMV1/BqWfW/kkg71UDcHJyTQ==}
+  zod@4.6.7:
+    resolution: {integrity: sha512-g8W2D2kU6a8untc053fX1uVBKzM7yqAxW/3zwk83+6RyF2+SKOuV+c0wBDhUwzV1PaGapmZH+rmcUzPf+3CGwg==}
 
 snapshots:
 
@@ -7130,27 +7127,23 @@ snapshots:
 
   '@signe/di@3.1.1': {}
 
-  '@signe/reactive@3.2.0':
-    dependencies:
-      rxjs: 7.8.2
-
   '@signe/reactive@3.2.1':
     dependencies:
       rxjs: 7.8.2
 
-  '@signe/room@3.3.0(react@19.2.7)':
+  '@signe/room@3.4.0(react@19.2.7)':
     dependencies:
-      '@signe/sync': 3.2.0(react@19.2.7)
+      '@signe/sync': 3.2.1(react@19.2.7)
       dset: 3.1.4
       partysocket: 1.2.0(react@19.2.7)
-      zod: 3.25.76
+      zod: 4.6.7
     transitivePeerDependencies:
       - react
 
-  '@signe/sync@3.2.0(react@19.2.7)':
+  '@signe/sync@3.2.1(react@19.2.7)':
     dependencies:
-      '@signe/reactive': 3.2.0
-      fflate: 0.8.2
+      '@signe/reactive': 3.2.1
+      fflate: 0.8.4
       partysocket: 1.2.0(react@19.2.7)
       rxjs: 7.8.2
     transitivePeerDependencies:
@@ -8166,9 +8159,9 @@ snapshots:
     optionalDependencies:
       picomatch: 4.0.5
 
-  fflate@0.8.2: {}
-
   fflate@0.8.3: {}
+
+  fflate@0.8.4: {}
 
   figures@6.1.0:
     dependencies:
@@ -10000,4 +9993,4 @@ snapshots:
 
   zod@3.25.76: {}
 
-  zod@4.4.3: {}
+  zod@4.6.7: {}
