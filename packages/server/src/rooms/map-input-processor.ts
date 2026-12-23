@@ -10,6 +10,8 @@ import {
 import type { Controls } from "./map-types";
 
 const MOVEMENT_IDLE_TIMEOUT_MS = 100;
+/** How long a move received while the player cannot move stays valid. */
+const LOCKED_INPUT_LIFETIME_MS = 250;
 
 type DashInput = Exclude<ReturnType<typeof normalizeServerMovementInput>, Direction | null>;
 
@@ -61,6 +63,21 @@ export class MapInputProcessor {
     this.pendingAckFrames.delete(player.id);
   }
 
+  /**
+   * Stop a player that cannot move, and keep the moves it just sent.
+   *
+   * The client and the server do not start and end a short lock (a sword blow) at the same instant: moves the client
+   * already played arrive during the lock. They wait for its end, or the player on screen would move ahead of the
+   * server a little more at each blow. After a longer lock (a dialog), they are forgotten.
+   */
+  holdLockedPlayer(player: RpgPlayer): void {
+    const oldest = Date.now() - LOCKED_INPUT_LIFETIME_MS;
+    const recent = player.pendingInputs.filter((input: { receivedAt?: number }) => (input?.receivedAt ?? 0) >= oldest);
+    this.resetPlayer(player);
+    player.pendingInputs = recent;
+    this.host.stopMovement(player);
+  }
+
   private async processById(playerId: string) {
     const player = this.host.getPlayer(playerId);
     if (!player) {
@@ -87,8 +104,7 @@ export class MapInputProcessor {
     }
 
     if ((player as any).canMove === false) {
-      this.resetPlayer(player);
-      this.host.stopMovement(player);
+      this.holdLockedPlayer(player);
       return {
         player,
         inputs: []
