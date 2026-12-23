@@ -7,12 +7,26 @@ let fixture: TestingFixture;
 let player: RpgPlayer;
 let clientInventory: () => unknown[];
 let clientPlayer: () => any;
+let clientOnMap2: () => RpgPlayer;
 
 // Array.from() turns holes into undefined entries, so a hole fails instead of being skipped.
 // The client equipments are plain objects, the other entries hold signals.
 const read = (value: any) => (typeof value === "function" ? value() : value);
 const itemsOf = (list: any[]) => Array.from(list, (item) => [read(item?.name), read(item?.quantity)]);
 const skillsOf = (list: any[]) => Array.from(list, (skill) => [read(skill?.name), read(skill?.spCost)]);
+
+const statesOf = (list: any[]) => Array.from(list, (state) => state?.name);
+
+class Sleep {
+  id = "sleep";
+  name = "Sleep";
+  effects = ["CAN_NOT_SKILL"];
+}
+
+class Haste {
+  id = "haste";
+  name = "Haste";
+}
 
 /** Sync, then check that the client lists are the server lists, and return the inventory. */
 const syncAndCompare = async () => {
@@ -21,6 +35,7 @@ const syncAndCompare = async () => {
   expect(clientInventory()).toEqual(itemsOf(player.items()));
   expect(itemsOf(current.equipments())).toEqual(itemsOf(player.equipments()));
   expect(skillsOf(current.skills())).toEqual(skillsOf(player.skills()));
+  expect(statesOf(current.states())).toEqual(statesOf(player.states()));
   return clientInventory();
 };
 
@@ -28,7 +43,17 @@ const flush = () => new Promise((resolve) => setTimeout(resolve, 30));
 
 beforeEach(async () => {
   const server = defineModule<RpgServer>({
-    maps: [{ id: "map1", file: "" }],
+    maps: [
+      { id: "map1", file: "" },
+      {
+        id: "map2",
+        file: "",
+        onJoin(player: RpgPlayer) {
+          player.removeItem("potion", 2);
+          player.removeState("blind");
+        },
+      },
+    ],
     database: {
       bow: { name: "Bow" },
       bomb: { name: "Bomb" },
@@ -40,15 +65,24 @@ beforeEach(async () => {
       ice: { name: "Ice", spCost: 2, _type: "skill" },
       wind: { name: "Wind", spCost: 3, _type: "skill" },
       earth: { name: "Earth", spCost: 4, _type: "skill" },
+      poison: { id: "poison", name: "Poison", _type: "state" },
+      rage: { id: "rage", name: "Rage", _type: "state" },
+      blind: { id: "blind", name: "Blind", _type: "state" },
+      slow: { id: "slow", name: "Slow", _type: "state" },
+      sleep: Sleep,
+      haste: Haste,
     } as RpgServer["database"],
     player: {
       async onConnected(player: RpgPlayer) {
         // The fixture turns auto sync off; a real lobby sends each change as it happens.
         (player.map as any).$autoSync = true;
         player.addItem("bow", 1);
+        player.addState("poison");
         await flush();
         player.addItem("bomb", 5);
         player.addItem("potion", 2);
+        player.addState("rage");
+        player.addState("blind");
         await flush();
         await player.changeMap("map1", { x: 100, y: 100 });
       },
@@ -59,6 +93,7 @@ beforeEach(async () => {
   player = await client.waitForMapChange("map1");
   await fixture.applySyncToClient();
   clientPlayer = () => client.client.sceneMap.getCurrentPlayer();
+  clientOnMap2 = () => client.player;
   clientInventory = () => itemsOf(clientPlayer().items());
 });
 
@@ -162,4 +197,68 @@ test("skills stay identical after learn, forget and learn", async () => {
   player.learnSkill("earth");
   await syncAndCompare();
   expect(skillsOf(clientPlayer().skills())).toEqual([["Ice", 2], ["Wind", 3], ["Earth", 4]]);
+});
+
+test("the client has every state given in onConnected", () => {
+  expect(statesOf(clientPlayer().states())).toEqual(["Poison", "Rage", "Blind"]);
+});
+
+test("states stay identical after add, remove and add", async () => {
+  player.removeState("poison");
+  await syncAndCompare();
+
+  player.addState("slow");
+  await syncAndCompare();
+  expect(statesOf(clientPlayer().states())).toEqual(["Rage", "Blind", "Slow"]);
+
+  // The last one, then all of them.
+  player.removeState("slow");
+  await syncAndCompare();
+  player.removeState("rage");
+  player.removeState("blind");
+  await syncAndCompare();
+  expect(clientPlayer().states().length).toBe(0);
+
+  player.addState("poison");
+  await syncAndCompare();
+});
+
+test("several state changes in one sync packet keep the last state", async () => {
+  player.addState("slow");
+  player.removeState("poison");
+  player.addState("poison");
+  await syncAndCompare();
+
+  player.removeState("poison");
+  player.addState("poison");
+  player.removeState("poison");
+  await syncAndCompare();
+  expect(statesOf(clientPlayer().states())).toEqual(["Rage", "Blind", "Slow"]);
+  // Nothing is pending: the server sends its whole state, as for a player who joins.
+  await syncAndCompare();
+});
+
+test("states of a class are synchronized like plain ones", async () => {
+  player.addState("sleep");
+  player.addState("haste");
+  await syncAndCompare();
+
+  player.removeState("rage");
+  await syncAndCompare();
+
+  player.removeState("sleep");
+  player.addState("slow");
+  await syncAndCompare();
+  expect(statesOf(clientPlayer().states())).toEqual(["Poison", "Blind", "Haste", "Slow"]);
+});
+
+test("entries removed while the player joins the map leave nothing on the client", async () => {
+  await player.changeMap("map2", { x: 100, y: 100 });
+  await flush();
+  await fixture.applySyncToClient();
+  player = clientOnMap2();
+
+  await syncAndCompare();
+  expect(clientInventory()).toEqual([["Bow", 1], ["Bomb", 5]]);
+  expect(statesOf(clientPlayer().states())).toEqual(["Poison", "Rage"]);
 });

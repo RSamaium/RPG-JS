@@ -78,3 +78,46 @@ describe("synchronized inventory", () => {
     expect(inventory(room)).toEqual([["Bomb", 5]]);
   });
 });
+
+describe("synchronized states", () => {
+  const states = (room: Room) => room.players().hero.states();
+  const poison = { id: "poison", name: "Poison", effects: ["SLOW"] };
+  const rage = { id: "rage", name: "Rage" };
+  const blind = { id: "blind", name: "Blind" };
+
+  test("merges the states added by separate packets", () => {
+    const room = new Room();
+    room.receive({ hero: { states: [poison] } });
+    room.receive({ hero: { states: [null, rage] } });
+    room.receive({ hero: { states: [null, null, blind] } });
+
+    expect(states(room)).toEqual([poison, rage, blind]);
+  });
+
+  test("replaces the moved states and cuts the removed ones", () => {
+    const room = new Room();
+    room.receive({ hero: { states: { 0: poison, 1: rage, 2: blind } } });
+    room.receive({ hero: { states: [rage, blind, "$delete"] } });
+    // `rage` keeps nothing of the state that was at its index.
+    expect(states(room)).toEqual([rage, blind]);
+
+    room.receive({ hero: { states: [null, "$delete"] } });
+    expect(states(room)).toEqual([rage]);
+
+    // A full state has `null` where the last ones were deleted.
+    room.receive({ hero: { states: [rage, null, null] } });
+    expect(states(room)).toEqual([rage]);
+
+    room.receive({ hero: { states: ["$delete"] } });
+    expect(states(room)).toEqual([]);
+  });
+});
+
+test("cuts the removed entries of a list keyed by index", () => {
+  const removed = { name: "$delete", icon: "$delete", quantity: "$delete" };
+  const room = new Room();
+  room.receive({ hero: { items: { 0: entry("Bow", 1), 1: removed } } });
+
+  expect(room.players().hero.items().length).toBe(1);
+  expect(inventory(room)).toEqual([["Bow", 1]]);
+});

@@ -3,6 +3,7 @@ import { signal } from "@signe/reactive";
 import { ItemLog, StateLog } from "../logs";
 import { persist } from "@signe/sync";
 import { RpgPlayer } from "./Player";
+import { addToSyncedList, removeFromSyncedList } from "./syncedList";
 
 interface StateManagerDependencies {
   equipments(): any[];
@@ -182,7 +183,7 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
         }
         //const efficiency = this.findStateEfficiency(stateClass)
         const instance = this._createStateInstance(stateClass as StateClass, id);
-        this.states().push(instance);
+        addToSyncedList(this, "states", instance);
         this.applyStates(<any>this, instance);
         return instance;
       }
@@ -200,7 +201,7 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
         if (Math.random() > chance) {
           throw StateLog.removeFailed(stateClass);
         }
-        this.states().splice(index, 1);
+        removeFromSyncedList(this, "states", index);
       } else {
         throw StateLog.notApplied(stateClass);
       }
