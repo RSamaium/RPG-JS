@@ -73,6 +73,32 @@ describe("TerrainWorkerLanes", () => {
     expect(opened).toHaveLength(3);
   });
 
+  it("closes a worker that only paints walls too, and opens it again for the next ones", async () => {
+    const { opened, open } = fakeWorkers();
+    const lanes = TerrainWorkerLanes.create(open, 2, 1000)!;
+    const request = [{} as StudioTerrainRenderData, { type: "walls-occlusion", sliceWidth: 24 }] as const;
+    const walls = lanes.paintWalls(...request);
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(opened[0]!.closed).toBe(false);
+    opened[0]!.answers[0]!();
+    await walls;
+    await vi.advanceTimersByTimeAsync(1001);
+    expect(opened[0]!.closed).toBe(true);
+    void lanes.paintWalls(...request);
+    expect(opened[1]!.answers).toHaveLength(1);
+  });
+
+  it("rejects the walls when their worker cannot be opened again: the page paints them", async () => {
+    const { opened, open } = fakeWorkers();
+    const lanes = TerrainWorkerLanes.create(() => (opened.length ? null : open()), 2, 1000)!;
+    const request = [{} as StudioTerrainRenderData, { type: "walls-occlusion", sliceWidth: 24 }] as const;
+    const walls = lanes.paintWalls(...request);
+    opened[0]!.answers[0]!();
+    await walls;
+    await vi.advanceTimersByTimeAsync(1001);
+    await expect(lanes.paintWalls(...request)).rejects.toThrow("terrain worker unavailable");
+  });
+
   it("does without the workers that cannot be opened", () => {
     expect(TerrainWorkerLanes.create(() => null, 4)).toBeNull();
     const { opened, open } = fakeWorkers();
