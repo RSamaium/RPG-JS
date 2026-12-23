@@ -1,6 +1,8 @@
+import { Subject } from "rxjs";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { signal } from "canvasengine";
 import {
+  applyFramesOnTick,
   appendFramePayload,
   keepResolvedSheets,
   mergeFreshFramePayload,
@@ -174,5 +176,42 @@ describe("keepResolvedSheets", () => {
 
   test("returns an empty list when there is nothing to draw", () => {
     expect(keepResolvedSheets(undefined)).toEqual([]);
+  });
+});
+
+describe("RpgClientObject frames", () => {
+  const createEngine = () => {
+    const tick = new Subject<void>();
+    return { tick, scene: { setBodyPosition: vi.fn() } };
+  };
+
+  test("moves the body to the next position at each tick of the engine", () => {
+    const engine = createEngine();
+    const object = createObject();
+    object.frames = [{ x: 1, y: 2, ts: 1 }, { x: 3, y: 4, ts: 2 }];
+    applyFramesOnTick(engine as any, new WeakRef(object));
+
+    engine.tick.next();
+    engine.tick.next();
+    engine.tick.next();
+
+    expect(engine.scene.setBodyPosition.mock.calls).toEqual([
+      ["object-1", 1, 2, "top-left"],
+      ["object-1", 3, 4, "top-left"],
+    ]);
+  });
+
+  test("leaves the clock of the engine once the object is gone", () => {
+    const engine = createEngine();
+    let object: RpgClientObject | undefined = createObject();
+    object.frames = [];
+    applyFramesOnTick(engine as any, { deref: () => object } as any);
+    engine.tick.next();
+    expect(engine.tick.observed).toBe(true);
+
+    object = undefined;
+    engine.tick.next();
+
+    expect(engine.tick.observed).toBe(false);
   });
 });

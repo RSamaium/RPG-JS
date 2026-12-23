@@ -35,11 +35,11 @@
   "author": "",
   "license": "MIT",
   "peerDependencies": {
-    "@canvasengine/presets": "^2.6.0",
+    "@canvasengine/presets": "^2.6.2",
     "@rpgjs/client": "workspace:^",
     "@rpgjs/common": "workspace:^",
     "@rpgjs/server": "workspace:^",
-    "canvasengine": "^2.6.0",
+    "canvasengine": "^2.7.1",
     "pixi-filters": "^6.1.5",
     "pixi.js": "^8.9.2"
   },

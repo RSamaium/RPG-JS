@@ -1,4 +1,5 @@
 import Canvas from "./components/scenes/canvas.ce";
+import { warmNextTexture } from "./services/textureWarmup";
 import BuiltinSceneMap from "./components/scenes/draw-map.ce";
 import { inject } from './core/inject'
 import { signal, bootstrapCanvas, Howl, Howler, trigger, type Trigger, type ControlsDirective } from "canvasengine";
@@ -44,6 +45,7 @@ import { RpgClientInteractions } from "./services/interactions";
 import { normalizeRoomMapId } from "./utils/mapId";
 import { applySyncedHitboxPayload } from "./utils/syncHitbox";
 import { applySyncedParamPayload } from "./utils/syncParams";
+import { normalizeSyncedLists } from "./utils/syncLists";
 import { EventComponentResolverRegistry, type EventComponentResolver } from "./Game/EventComponentResolver";
 import { RpgClientBuiltinI18n } from "./i18n";
 import { dismissStartupSplash, setStartupSplashLabel } from "./services/splash";
@@ -569,6 +571,7 @@ export class RpgClientEngine<T = any> {
       this.stepClientPhysicsTick();
       this.projectiles.step();
       this.flushPendingMovePath();
+      warmNextTexture(this.renderer);
       this.hooks.callHooks("client-engine-onStep", this, tick).subscribe();
 
       // Clean up old prediction states and input history every 60 ticks (approximately every second at 60fps)
@@ -790,7 +793,7 @@ export class RpgClientEngine<T = any> {
     // the camera on the source map's coordinates until the next acknowledged step.
     if (this.awaitingTransferSpawnSync && Number.isFinite(patch?.x) && Number.isFinite(patch?.y)) {
       this.awaitingTransferSpawnSync = false;
-      this.prediction?.clearPendingInputs();
+      this.prediction?.resetAcknowledgement();
       this.pendingPredictionFrames = [];
       return { payload, serverDrivenMovement: true };
     }
@@ -1166,6 +1169,9 @@ export class RpgClientEngine<T = any> {
         ? ack
         : undefined;
     const { payload, localPredictionSnapshot, serverDrivenMovement } = this.prepareSyncPayload(data, normalizedAck);
+    for (const kind of ["players", "events"] as const) {
+      if (payload[kind]) payload[kind] = normalizeSyncedLists(payload[kind], this.sceneMap[kind]?.());
+    }
     load(this.sceneMap, payload, true);
     applySyncedHitboxPayload(this.sceneMap, payload);
 

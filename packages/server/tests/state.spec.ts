@@ -84,6 +84,10 @@ class ShieldState {
   removeStates = [];
 }
 
+class DizzyState {
+  name = "Dizzy";
+}
+
 /**
  * State object for database
  */
@@ -113,6 +117,7 @@ const BerserkStateData = {
 
 let player: RpgPlayer;
 let fixture: TestingFixture;
+let clientTesting: Awaited<ReturnType<TestingFixture["createClient"]>>;
 
 // Define server module with states in database
 const serverModule = defineModule({
@@ -121,6 +126,7 @@ const serverModule = defineModule({
       id: "test-map",
       file: "",
     },
+    { id: "other-map", file: "" },
   ],
   database: {
     poison: PoisonState,
@@ -130,6 +136,8 @@ const serverModule = defineModule({
     shield: ShieldState,
     // a state as plain data, as a Studio game gives its records
     rage: { name: "Rage", description: "Attacks without thinking", effects: [], _type: "state" },
+    // a class that does not define its id
+    dizzy: DizzyState,
   },
   player: {
     async onConnected(player) {
@@ -152,7 +160,7 @@ beforeEach(async () => {
   ]);
 
   fixture = await testing(myModule);
-  const clientTesting = await fixture.createClient();
+  clientTesting = await fixture.createClient();
   player = await clientTesting.waitForMapChange("test-map");
 });
 
@@ -476,5 +484,34 @@ describe("State Management - States of plain data", () => {
     expect(player.addState("rage")).toBeNull();
     player.removeState("rage");
     expect(player.getState("rage")).toBeUndefined();
+  });
+});
+
+describe("State Management - Map change", () => {
+  const changeMap = async () => {
+    await player.changeMap("other-map", { x: 100, y: 100 });
+    player = await clientTesting.waitForMapChange("other-map");
+  };
+
+  test.each([
+    ["plain data without an id", "rage", "Rage"],
+    ["a class", "poison", "Poison"],
+    ["a class without an id", "dizzy", "Dizzy"],
+  ])("keeps the id of a state defined with %s", async (_label, id, name) => {
+    player.addState(id);
+    await changeMap();
+
+    expect(player.states()).toMatchObject([{ id, name }]);
+    expect(() => player.removeState(id)).not.toThrow();
+    expect(player.states()).toHaveLength(0);
+  });
+
+  test("a state that is not in the database does not block the map change", async () => {
+    player.addState({ id: "curse", name: "Curse" } as any);
+    await changeMap();
+
+    expect(player.states()).toMatchObject([{ id: "curse", name: "Curse" }]);
+    player.removeState("curse");
+    expect(player.states()).toHaveLength(0);
   });
 });

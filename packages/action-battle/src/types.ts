@@ -573,6 +573,8 @@ export interface ActionBattleOptions {
    * (an input, an AI creation), so a host can read the project of the player or
    * of the map. When `false`: no attack, dodge, guard or hotbar on the action
    * input, no AI started for the events, no hotbar or action bar opened.
+   * The client calls the function too, with its own player, so that it does not
+   * show an attack that the server refuses.
    * Defaults to `true`.
    */
   enabled?: boolean | ((context: ActionBattleEnabledContext) => boolean);

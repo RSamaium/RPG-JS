@@ -1,8 +1,9 @@
 import { isInstanceOf, isString, PlayerCtor, type RpgWritableSignal } from "@rpgjs/common";
 import { signal } from "@signe/reactive";
 import { ItemLog, StateLog } from "../logs";
-import { persist } from "@signe/sync";
+import { id as syncId, persist } from "@signe/sync";
 import { RpgPlayer } from "./Player";
+import { addToSyncedList, removeFromSyncedList } from "./syncedList";
 
 interface StateManagerDependencies {
   equipments(): any[];
@@ -77,11 +78,18 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
       return stateInput;
     }
 
-    /** A state of the database is a class, or plain data (a Studio record): plain data gives a copy of it. */
+    /**
+     * A state of the database is a class, or plain data (a Studio record): plain data gives a copy of it.
+     * `id` is its key in the database, for a state that does not define its own `id`.
+     */
     private _createStateInstance(stateClass: StateClass, id?: string) {
-      if (typeof stateClass === "function") return new (stateClass as StateClass)();
-      const instance: any = { ...(stateClass as object) };
+      const isClass = typeof stateClass === "function";
+      const instance: any = isClass ? new (stateClass as StateClass)() : { ...(stateClass as object) };
       if (instance.id === undefined && id !== undefined) instance.id = id;
+      // A snapshot (map change, save) keeps nothing of a class instance, except the property marked as its id.
+      if (isClass && instance.id !== undefined && !(stateClass as any)._propertyMetadata?.has("id")) {
+        syncId()(instance, "id");
+      }
       return instance;
     }
 
@@ -90,7 +98,8 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
      */
     createStateInstance(stateInput: StateClass | string) {
       const stateClass = this._resolveStateInput(stateInput);
-      const instance = this._createStateInstance(stateClass as StateClass);
+      const id = typeof stateInput === "string" ? stateInput : undefined;
+      const instance = this._createStateInstance(stateClass as StateClass, id);
       return { stateClass, instance };
     }
 
@@ -107,23 +116,15 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
         return snapshot;
       }
 
-      const databaseByIdOverride = (id: string) => {
-        const data = map.database()[id];
-        if (!data) {
-          throw new Error(
-            `The ID=${id} data is not found in the database. Add the data in the property "database"`
-          );
-        }
-        return data;
-      };
-
       const states = snapshot.states.map((entry: any) => {
         const stateId = isString(entry) ? entry : entry?.id;
         if (!stateId) {
           return entry;
         }
-        const stateClass = this._resolveStateInput(stateId, databaseByIdOverride);
-        return this._createStateInstance(stateClass as StateClass);
+        const stateClass = map.database()[stateId];
+        // A state given as a class or an object may not be in the database: it must not block the map change.
+        if (!stateClass) return isString(entry) ? { id: stateId } : entry;
+        return this._createStateInstance(stateClass as StateClass, stateId);
       });
 
       return { ...snapshot, states };
@@ -182,7 +183,7 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
         }
         //const efficiency = this.findStateEfficiency(stateClass)
         const instance = this._createStateInstance(stateClass as StateClass, id);
-        this.states().push(instance);
+        addToSyncedList(this, "states", instance);
         this.applyStates(<any>this, instance);
         return instance;
       }
@@ -200,7 +201,7 @@ export function WithStateManager<TBase extends PlayerCtor>(Base: TBase) {
         if (Math.random() > chance) {
           throw StateLog.removeFailed(stateClass);
         }
-        this.states().splice(index, 1);
+        removeFromSyncedList(this, "states", index);
       } else {
         throw StateLog.notApplied(stateClass);
       }

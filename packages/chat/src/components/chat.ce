@@ -222,3 +222,10 @@
     draft.set("");
   }
 </script>
+
+<style>
+  /* Pixi sets pointer-events: auto on the element of every DOMContainer: this one fills the screen, only the chat takes the pointer. */
+  .rpg-chat-root {
+    pointer-events: none !important;
+  }
+</style>

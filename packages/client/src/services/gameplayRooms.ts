@@ -8,6 +8,7 @@ import type {
   RpgWritableSignal,
 } from "@rpgjs/common";
 import { RpgClientPlayer } from "../Game/Player";
+import { normalizeSyncedLists } from "../utils/syncLists";
 
 const CLIENT_SCENES_PROVIDER_META = "rpgjs:client-scenes";
 
@@ -31,7 +32,7 @@ export class RpgClientRoom<TState = Record<string, unknown>> {
 
   /** @internal Apply a synchronized player collection without touching room state. */
   loadPlayers(players: unknown): void {
-    load(this.synchronizedPlayers, { players }, true);
+    load(this.synchronizedPlayers, { players: normalizeSyncedLists(players, this.players()) }, true);
   }
 
   reset(descriptor: RpgRoomDescriptor | null = null): void {

@@ -15,7 +15,7 @@ import {
   stopAttackPreview,
 } from "./ui/state";
 import { ActionBattleOptions } from "./types";
-import { normalizeActionBattleOptions } from "./config";
+import { normalizeActionBattleOptions, isActionBattleEnabled } from "./config";
 import { getNormalizedActionBattleAttackProfile } from "./core/attack-runtime";
 import {
   applyActionBattleAttackDirection,
@@ -31,6 +31,11 @@ import {
   acquireActionBattleControl,
   releaseActionBattleControls,
 } from "./core/control-state";
+import {
+  resolveActionBattleComboDelay,
+  resolveActionBattleComboProfile,
+  type ActionBattleComboState,
+} from "./core/player-combat";
 import type {
   ActionBattleAttackProfile,
   NormalizedActionBattleAttackProfile,
@@ -131,6 +136,7 @@ const beginLocalPlayerAttackLock = (
     now + profile.totalDurationMs;
   runtimePlayer.__actionBattleAttackActiveUntil =
     now + profile.startupMs + profile.activeMs;
+  runtimePlayer.__actionBattleAttackProfile = profile;
 
   const movementDuration = getActionBattleControlLockDuration(
     profile,
@@ -189,17 +195,39 @@ const isFacingInteractiveEvent = (engine: RpgClientEngine, player: any): boolean
   return ids.some((id) => map.getObjectById?.(id)?.interactive?.() === true);
 };
 
+const localComboStates = new WeakMap<object, ActionBattleComboState>();
+
+const getLocalComboState = (player: object): ActionBattleComboState => {
+  let state = localComboStates.get(player);
+  if (!state) {
+    state = { comboIndex: 0, lastAttackAt: 0, queuedCombo: false };
+    localComboStates.set(player, state);
+  }
+  return state;
+};
+
 const playLocalPlayerAttackAnimation = (
   player: any,
-  options: ActionBattleOptions
+  options: ActionBattleOptions,
+  pattern?: string
 ) => {
   withActionBattleAnimationUnlocked(player, () => {
     playActionBattleVisual(options.visual, {
       moment: "attack",
       entity: player,
+      pattern,
       animations: options.animations,
     });
   });
+};
+
+/** The server decides: when a function reads what only the server knows and fails here, go on predicting. */
+const isEnabledOnClient = (engine: RpgClientEngine, options: ActionBattleOptions) => {
+  try {
+    return isActionBattleEnabled({ player: engine.scene?.getCurrentPlayer?.() as any }, options);
+  } catch {
+    return true;
+  }
 };
 
 const showLocalAttackPreview = (player: any, options: ActionBattleOptions) => {
@@ -310,9 +338,12 @@ export const createActionBattleClient = (
         bindWeaponProfile();
       },
       onInput(engine: RpgClientEngine, { input, data }: any) {
+        if (!isEnabledOnClient(engine, normalized)) return;
         if (input?.type === "dash") {
           const dodge = normalized.combat?.player?.dodge;
           if (dodge && typeof dodge === "object" && dodge.enabled !== false) {
+            const current = engine.scene?.getCurrentPlayer?.() as any;
+            if (current) getLocalComboState(current).queuedCombo = false;
             engine.processAction("action-battle:dodge", {
               direction: input.direction,
             });
@@ -323,21 +354,39 @@ export const createActionBattleClient = (
         const player = engine.scene?.getCurrentPlayer?.() as any;
         if (!player) return;
         if (isFacingInteractiveEvent(engine, player)) return;
-        const direction = resolveActionBattleAttackDirection(player, { data });
-        applyActionBattleAttackDirection(player, direction);
-        const attackProfile = resolveLocalAttackProfile(normalized);
-        if (attackProfile.totalDurationMs > 0) {
-          const locked = beginLocalPlayerAttackLock(engine, attackProfile);
-          if (!locked) return;
+        const combo = getLocalComboState(player);
+        const attack = () => {
+          const now = Date.now();
+          const base = resolveLocalAttackProfile(normalized);
+          // Combo steps are melee swings: a ranged weapon keeps the timing of its own shot
+          const { profile, step } = localWeapon().ranged
+            ? { profile: base, step: 0 }
+            : resolveActionBattleComboProfile(base, normalized, combo, now);
+          if (profile.totalDurationMs > 0 && !beginLocalPlayerAttackLock(engine, profile)) return;
+          combo.lastAttackAt = now;
+          combo.comboIndex = step + 1;
+          playLocalPlayerAttackAnimation(player, normalized, `combo-${step + 1}`);
+          playLocalActionBattleAttackAudio(engine, normalized.audio, { moment: "attack", entity: player, engine });
+          // The melee swing preview does not describe a shot.
+          if (!localWeapon().ranged) showLocalAttackPreview(player, normalized);
+        };
+        // Pressed during another blow: it starts when that blow ends, as on the server
+        const remaining = Number(player.__actionBattleAttackLockedUntil ?? 0) - Date.now();
+        if (remaining > 0) {
+          const delay = resolveActionBattleComboDelay(normalized, player.__actionBattleAttackProfile, combo, remaining);
+          if (delay === null) return;
+          combo.queuedCombo = true;
+          setTimeout(() => {
+            if (!combo.queuedCombo) return;
+            combo.queuedCombo = false;
+            if (player.knockbackActive?.()) return;
+            applyActionBattleAttackDirection(player, resolveActionBattleAttackDirection(player, { data }));
+            attack();
+          }, delay);
+          return;
         }
-        playLocalPlayerAttackAnimation(player, normalized);
-        playLocalActionBattleAttackAudio(engine, normalized.audio, {
-          moment: "attack",
-          entity: player,
-          engine,
-        });
-        // The melee swing preview does not describe a shot.
-        if (!localWeapon().ranged) showLocalAttackPreview(player, normalized);
+        applyActionBattleAttackDirection(player, resolveActionBattleAttackDirection(player, { data }));
+        attack();
       },
     }
   });

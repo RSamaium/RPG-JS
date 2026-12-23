@@ -1326,12 +1326,6 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
   async onInput(player: RpgPlayer, input: any) {
     if (player.knockbackActive()) return;
 
-    if ((player as any).canMove === false) {
-      this.inputProcessor.resetPlayer(player);
-      (this as any).stopMovement(player);
-      return;
-    }
-
     const lastAckedFrame = this.inputProcessor.getLastAckedFrame(player);
     const now = Date.now();
     const candidates: Array<{
@@ -1339,6 +1333,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
       frame: number;
       tick?: number;
       timestamp: number;
+      receivedAt: number;
       clientState?: { x: number; y: number; direction?: Direction };
     }> = [];
 
@@ -1354,12 +1349,14 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
         frame: number;
         tick?: number;
         timestamp: number;
+        receivedAt: number;
         clientState?: { x: number; y: number; direction?: Direction };
       } = {
         input: entry.input,
         frame: entry.frame,
         tick: typeof entry.tick === "number" ? entry.tick : undefined,
         timestamp: typeof entry.timestamp === "number" ? entry.timestamp : now,
+        receivedAt: now,
       };
       if (typeof entry.x === "number" && typeof entry.y === "number") {
         candidate.clientState = {

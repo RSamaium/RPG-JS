@@ -12,8 +12,9 @@ import { RpgServerBuiltinI18n } from "./i18n";
  * Type for server modules that can be either:
  * - An object implementing RpgServer interface
  * - A class decorated with @RpgModule decorator
+ * - A module shared by both sides, such as the one `withTimeManager()` returns
  */
-export type RpgServerModule = RpgServer | (new () => any);
+export type RpgServerModule = RpgServer | (new () => any) | { server: object; client?: object };
 
 /**
  * Provides server modules configuration to Angular Dependency Injection

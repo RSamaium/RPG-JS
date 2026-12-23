@@ -664,3 +664,21 @@ test("time manager keeps a map that declares dayNight.enabled false without a cy
   expect(house.patchLighting).not.toHaveBeenCalled();
   expect(house.setLighting).not.toHaveBeenCalled();
 });
+
+test("a new minute sends the time to the clients, not the whole map again", async () => {
+  const timeManager = new TimeManager();
+  timeManager.configure({ start: "0001-01-01 12:00", autoStart: false });
+  const map = createRuntimeMap("town");
+  timeManager.registerMap(map as any);
+  await flushEnvironment();
+  map.$broadcast.mockClear();
+
+  timeManager.set({ hour: 12, minute: 1 });
+  await flushEnvironment();
+
+  // The clock goes on between two readings: compare with the minute that was set
+  expect((map as any)[TIME_MANAGER_SYNC_KEY]().elapsedMinutes).toBeCloseTo(12 * 60 + 1, 1);
+  expect(map.$broadcast).toHaveBeenCalledWith(expect.objectContaining({ type: "timeState" }));
+  expect(map.applySyncToClient).not.toHaveBeenCalled();
+  expect(map.$applySync).not.toHaveBeenCalled();
+});

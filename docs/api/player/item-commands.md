@@ -615,6 +615,8 @@ Deletes an item from inventory
 Decreases the quantity by `nb`. If the quantity falls to 0 or below, the item is removed from the inventory.
 The method returns `undefined` if the item is completely removed.
 
+An equipped item is unequipped when the last one is removed: `onEquip()` is called with `false`.
+
 The `onRemove()` method is called on the ItemClass when the item is removed.
 
 - Source: `packages/server/src/Player/ItemManager.ts`

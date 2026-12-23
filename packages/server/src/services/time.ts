@@ -201,15 +201,13 @@ export class TimeManager {
   private syncMap(map: RegisteredMap, options: EnvironmentSyncOptions = {}): void {
     this.ensureMapSignal(map);
     const snapshot = this.getSnapshot();
+    // This alone reaches the clients. `applySyncToClient()` would send the whole map again, at every minute of the game
     map[TIME_MANAGER_SYNC_KEY].set(snapshot);
     if (options.sync !== false && typeof map.$broadcast === "function") {
       map.$broadcast({
         type: "timeState",
         value: snapshot,
       });
-    }
-    if (options.sync !== false && typeof map.applySyncToClient === "function" && typeof map.$applySync === "function") {
-      map.applySyncToClient();
     }
     void this.applyMapEnvironment(map, options);
   }

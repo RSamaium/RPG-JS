@@ -50,6 +50,20 @@ describe("resolveWeatherRender", () => {
     expect(resolveWeatherRender({ effect: "rain" }, options(["rain"]))).toMatchObject({ kind: "custom", id: "rain" });
   });
 
+  it("draws the effect of a `custom` preset with its own params", () => {
+    const opts = options();
+    expect(resolveWeatherRender({ effect: "fog", preset: "custom", params: { density: 1.2 } }, opts)).toEqual({
+      kind: "builtin",
+      props: { effect: "fog", density: 1.2, zIndex: 1000 },
+    });
+    expect(opts.warn).not.toHaveBeenCalled();
+  });
+
+  it("gives the opacity of a weather as the alpha of what is drawn", () => {
+    expect(resolveWeatherRender({ effect: "rain", params: { opacity: 0.4 } }, options())).toMatchObject({ props: { alpha: 0.4 } });
+    expect(resolveWeatherRender({ effect: "rain", params: { opacity: 0.4, alpha: 0.9 } }, options())).toMatchObject({ props: { alpha: 0.9 } });
+  });
+
   it("warns once about an unknown effect or preset, and renders nothing", () => {
     const opts = options();
     expect(resolveWeatherRender({ effect: "lava-x" }, opts)).toBeNull();

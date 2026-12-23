@@ -33,7 +33,8 @@ export type ServerDatabase = Record<string, unknown> | unknown[]
 
 /**
  * Loader of the module `database`. It receives the room that loads it: a map,
- * or a custom gameplay room (`RpgGameplayRoom`). Declared as a method so a
+ * or a custom gameplay room (`RpgGameplayRoom`). The lobby runs it too, and has
+ * neither map data nor a room descriptor. Declared as a method so a
  * loader written for maps only, `(map: RpgMap) => ...`, stays assignable.
  */
 type ServerDatabaseLoader = {
@@ -1169,6 +1170,10 @@ export interface RpgServer {
      * skills, states and class of a player transferred with `changeRoom()`
      * resolve in that room too. A function receives the room that loads it;
      * check `"descriptor" in room` to tell a gameplay room from a map.
+     *
+     * The lobby loads it as well, before `onConnected`, so `player.addItem("Potion")`
+     * works there in standalone and MMORPG modes. A function is then called with the
+     * lobby, which has no map data (`room.data`): do not assume a map is loaded.
      *
      * ```ts
      * export default defineModule<RpgServer>({

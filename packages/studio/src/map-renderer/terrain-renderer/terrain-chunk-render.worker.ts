@@ -99,7 +99,7 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
     }
     return;
   }
-  if (message.type !== "paint") return;
+  if (message.type !== "paint" && message.type !== "sketch") return;
   try {
     const current = data;
     if (!current) throw new Error("terrain data missing");
@@ -109,6 +109,17 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
         ? loadImage(current.terrainControl.source)
         : Promise.resolve(null),
     ]);
+    if (message.type === "sketch") {
+      const sketch = renderer.paintSketch(
+        current,
+        image as unknown as HTMLImageElement | null,
+        controlImage as unknown as HTMLImageElement | null
+      );
+      if (!sketch) throw new Error("no sketch");
+      const bitmap = await toBitmap(sketch);
+      reply({ type: "painted", requestId: message.requestId, bitmap }, [bitmap]);
+      return;
+    }
     const painted = renderer.paintChunkLayers(
       current,
       image as unknown as HTMLImageElement | null,

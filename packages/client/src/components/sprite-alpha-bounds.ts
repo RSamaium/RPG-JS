@@ -154,3 +154,43 @@ export const mergeSpriteAlphaBounds = (
     height: bottom - top,
   };
 };
+
+/** Rows of pixels read at once. */
+const BAND_HEIGHT = 256;
+
+const nextTask = () => new Promise<void>((resolve) => setTimeout(resolve));
+
+let lastScan: Promise<unknown> = Promise.resolve();
+
+/**
+ * Scans a spritesheet a few rows of frames at a time, and one sheet after the other, so that the game keeps
+ * drawing meanwhile: read at once, a large sheet freezes it for a few images.
+ *
+ * @param readPixels - Pixels of the image from the row `top`, on `height` rows
+ */
+export const scanSpriteSheetInBands = (
+  readPixels: (top: number, height: number) => Uint8ClampedArray | undefined,
+  imageWidth: number,
+  imageHeight: number,
+  framesWidth: number,
+  framesHeight: number,
+): Promise<Array<SpriteAlphaBounds | null> | null> => {
+  const scan = async () => {
+    const frameHeight = Math.floor(imageHeight / framesHeight);
+    if (frameHeight === 0) return null;
+    const rowsPerBand = Math.max(1, Math.floor(BAND_HEIGHT / frameHeight));
+    const bounds: Array<SpriteAlphaBounds | null> = [];
+    for (let row = 0; row < framesHeight; row += rowsPerBand) {
+      await nextTask();
+      const rows = Math.min(rowsPerBand, framesHeight - row);
+      const height = rows * frameHeight;
+      const pixels = readPixels(row * frameHeight, height);
+      if (!pixels) return null;
+      bounds.push(...scanSpriteSheetAlphaBounds(pixels, imageWidth, height, framesWidth, rows));
+    }
+    return bounds;
+  };
+  const result = lastScan.then(scan);
+  lastScan = result.catch(() => {});
+  return result;
+};

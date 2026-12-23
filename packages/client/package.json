@@ -22,8 +22,8 @@
   "author": "Samuel Ronce",
   "license": "MIT",
   "peerDependencies": {
-    "@canvasengine/presets": "^2.6.0",
-    "canvasengine": "^2.6.0",
+    "@canvasengine/presets": "^2.6.2",
+    "canvasengine": "^2.7.1",
     "pixi.js": "^8.9.2"
   },
   "dependencies": {
@@ -31,13 +31,13 @@
     "@rpgjs/server": "workspace:*",
     "@rpgjs/ui-css": "workspace:*",
     "@signe/di": "3.1.1",
-    "@signe/room": "3.3.0",
-    "@signe/sync": "3.2.0",
+    "@signe/room": "3.4.0",
+    "@signe/sync": "3.2.1",
     "pixi-filters": "^6.1.5",
     "rxjs": "^7.8.2"
   },
   "devDependencies": {
-    "@canvasengine/compiler": "2.5.0",
+    "@canvasengine/compiler": "2.5.1",
     "vite": "^8.1.5",
     "vite-plugin-dts": "^5.0.3",
     "vitest": "^4.1.10"

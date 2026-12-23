@@ -92,18 +92,22 @@
   import { normalizeEventComponent } from "../Game/EventComponentResolver";
   import Hit from "./effects/hit.ce";
   import PlayerComponents from "./player-components.ce";
+  import { resumePosition } from "./recoil-smoothing";
   import InteractionComponents from "./interaction-components.ce";
   import { RpgGui } from "../Gui/Gui";
   import { getCanMoveValue } from "../utils/readPropValue";
+  import { resolveStickDirections } from "../services/stickInput";
   import { fitAnimationTimeline } from "./animation-timing";
   import { RecoilSmoothing } from "./recoil-smoothing";
+  import { OffscreenCharacter } from "../services/offscreenCharacter";
+  import { warmTexture } from "../services/textureWarmup";
   import { RemoteSmoothing, resolveRemoteSmoothingOptions } from "./remote-smoothing";
-  import { resolveCharacterAnimation } from "./character-animation";
+  import { resolveCharacterAnimation, resolveShownAnimation } from "./character-animation";
   import {
     loadCachedSpriteSheetAlphaBounds,
     mergeSpriteAlphaBounds,
     resolveTextureSourceDimensions,
-    scanSpriteSheetAlphaBounds,
+    scanSpriteSheetInBands,
   } from "./sprite-alpha-bounds";
   import {
     getKeyboardControlBind,
@@ -393,7 +397,7 @@
   const activeDirectionKeys = new Map();
   const activeControlDirections = new Map();
   const activeControlDirectionReleaseTimers = new Map();
-  const CONTROL_DIRECTION_RELEASE_GRACE_MS = 160;
+  const CONTROL_DIRECTION_RELEASE_GRACE_MS = 80; // longer than the 50 ms between two moves of the joystick
   // `diagonalMovement` of the client: the directions held now, in the order they were pressed (no release grace)
   const diagonalMovement = () => client.globalConfig?.diagonalMovement === true;
   const heldMoveDirections = new Map();
@@ -562,12 +566,33 @@
       activeControlDirectionReleaseTimers.delete(name);
       activeControlDirections.delete(name);
       publishMobileDebug("control:release", { name });
-      if (!hasHeldDirection() && animationName() === 'stand') {
-        realAnimationName.set('stand');
+      if (!hasHeldDirection()) {
+        // Nothing else may change from now on: a blow that ended during this delay left the walk playing
+        refreshAnimation();
         publishMobileDebug("stand:set", { reason: "controlRelease" });
       }
     }, CONTROL_DIRECTION_RELEASE_GRACE_MS));
   };
+
+  // joypad.js reports one axis at a time and only above 0.8: the stick is read here, for the diagonals
+  let stickDirections = [];
+  const processStick = () => {
+    if (!isMe() || typeof navigator === 'undefined' || typeof navigator.getGamepads !== 'function') return;
+    let next = [];
+    if (!client.stopProcessingInput) {
+      for (const pad of navigator.getGamepads()) {
+        if (!pad?.connected) continue;
+        next = resolveStickDirections(pad.axes[0] ?? 0, pad.axes[1] ?? 0, diagonalMovement(), stickDirections);
+        if (next.length) break;
+      }
+    }
+    stickDirections.filter((item) => !next.includes(item)).forEach((item) => releaseControlDirection(`stick-${item}`));
+    // From the last to the first: the main direction of the stick becomes the latest one
+    [...next].reverse().filter((item) => !stickDirections.includes(item)).forEach((item) => activateControlDirection(`stick-${item}`, item));
+    stickDirections = next;
+    if (next.length) processMovementInput(next[0]);
+  };
+  tick(processStick);
 
   const processDashInput = () => {
     if (!canControls()) return;
@@ -609,8 +634,10 @@
     client.processAction(resolveCurrentActionInput());
   };
 
+  const isOffscreen = signal(false);
+
   const visible = computed(() => {
-    if (hiddenForLocalClient()) return false;
+    if (hiddenForLocalClient() || isOffscreen()) return false;
     if (sprite.isEvent()) {
       return true
     }
@@ -705,6 +732,8 @@
     },
     gamepad: {
       enabled: true,
+      // The stick is read by processStick()
+      axisMapping: { top: "stick", bottom: "stick", left: "stick", right: "stick" },
       // "back" shares its key with "escape" and is shadowed by it, so target "escape".
       buttonMapping: {
         button_0: "action",
@@ -748,6 +777,16 @@
     const remote = isMe() ? 0 : remoteSmoothingY.duration(smoothY(), value, now);
     smoothY.set(value, { duration: recoil || remote });
   });
+
+  // Once the map itself has left its freeze: before, CanvasEngine would pause the position again
+  const resumePositionsAfterFreeze = () => queueMicrotask(() => {
+    if (client.gamePause() || client.visualPause()) return;
+    resumePosition(smoothX);
+    resumePosition(smoothY);
+  });
+  const freezeSubscriptions = [client.gamePause, client.visualPause].map((pause) =>
+    pause.observable.subscribe((frozen) => { if (!frozen) resumePositionsAfterFreeze(); })
+  );
   
   // A frame with a `footAnchor` (the ground point of the character in its cell) is placed so that point
   // sits at the bottom center of the hitbox: the animations of a character (stand, walk...) then keep the
@@ -763,9 +802,10 @@
     };
   };
 
+  const shownAnimation = () => resolveShownAnimation(sprite.animationPlayback?.(), realAnimationName(), direction());
+
   const sheet = (graphicObject) => {
-    const playback = sprite.animationPlayback?.();
-    const playing = playback?.name ?? realAnimationName();
+    const shown = shownAnimation();
     const definition = {
       ...graphicObject,
       textures: Object.fromEntries(Object.entries(graphicObject.textures ?? {}).map(([name, texture]) => [
@@ -781,10 +821,10 @@
     };
     return {
       definition,
-      playing,
+      playing: shown.name,
       params: {
-        direction: playback?.direction ?? direction(),
-        durationMs: playback?.durationMs
+        direction: shown.direction,
+        durationMs: shown.durationMs
       },
       onFinish() {
         if (sprite.animationPlayback?.() && graphicsSignals().includes(graphicObject)) {
@@ -924,7 +964,7 @@
   const resolveTextureOptions = (graphicObject) => {
     const textures = graphicObject?.textures ?? {};
     const texture =
-      textures[sprite.animationPlayback?.()?.name ?? realAnimationName()] ??
+      textures[shownAnimation().name] ??
       textures[Animation.Stand] ??
       Object.values(textures)[0] ??
       {};
@@ -941,7 +981,7 @@
 
     try {
       const frames = typeof animations === 'function'
-        ? animations({ direction: sprite.animationPlayback?.()?.direction ?? direction() })
+        ? animations({ direction: shownAnimation().direction })
         : animations;
       if (!Array.isArray(frames)) return [];
       const firstGroup = frames[0];
@@ -996,6 +1036,7 @@
     loadingImageDimensions.add(source);
     Assets.load(source)
       .then((texture) => {
+        warmTexture(texture);
         const dimensions = resolveTextureSourceDimensions(texture);
         if (!dimensions) return;
 
@@ -1017,7 +1058,7 @@
     return source ? `${source}|${framesWidth}x${framesHeight}` : undefined;
   };
 
-  const readTexturePixels = (texture, width, height) => {
+  const createPixelReader = (texture, width, height) => {
     const resource =
       texture?.source?.resource ??
       texture?.baseTexture?.resource?.source ??
@@ -1026,16 +1067,19 @@
 
     const canvas =
       typeof OffscreenCanvas !== 'undefined'
-        ? new OffscreenCanvas(width, height)
+        ? new OffscreenCanvas(width, 1)
         : typeof document !== 'undefined'
-          ? Object.assign(document.createElement('canvas'), { width, height })
+          ? Object.assign(document.createElement('canvas'), { width, height: 1 })
           : undefined;
     const context = canvas?.getContext?.('2d', { willReadFrequently: true });
     if (!context) return undefined;
 
-    context.clearRect(0, 0, width, height);
-    context.drawImage(resource, 0, 0, width, height);
-    return context.getImageData(0, 0, width, height).data;
+    return (top, rows) => {
+      // Setting its height, even to the same value, also clears the canvas
+      canvas.height = rows;
+      context.drawImage(resource, 0, -top, width, height);
+      return context.getImageData(0, 0, width, rows).data;
+    };
   };
 
   const loadAlphaBounds = (textureOptions) => {
@@ -1059,10 +1103,10 @@
       const framesHeight = Math.floor(toPositiveNumber(textureOptions?.framesHeight) ?? 1);
       if (!dimensions) return null;
       const { width, height } = dimensions;
-      const pixels = readTexturePixels(texture, width, height);
-      if (!pixels) return null;
-      return scanSpriteSheetAlphaBounds(
-        pixels,
+      const readPixels = createPixelReader(texture, width, height);
+      if (!readPixels) return null;
+      return scanSpriteSheetInBands(
+        readPixels,
         width,
         height,
         framesWidth,
@@ -1309,10 +1353,19 @@
     }
   });
 
+  let isMovingOnScreen = false;
+  const refreshAnimation = () => {
+    realAnimationName.set(resolveCharacterAnimation(
+      animationName(), isMovingOnScreen, hasHeldDirection(), canControls(), sprite.animationFixed || sprite.knockbackActive(),
+      sprite.animationPlayback()?.name, isCurrentPlayer(),
+    ));
+  };
+
   const animationMovementSubscription = combineLatest([
     animationChange$, moving$, sprite.animationPlayback.observable,
     sprite._animationFixed.observable, sprite._canMove.observable, sprite.knockbackActive.observable,
   ]).subscribe(([curr, isMoving, playback]) => {
+    isMovingOnScreen = isMoving;
     realAnimationName.set(resolveCharacterAnimation(
       curr, isMoving, hasHeldDirection(), canControls(), sprite.animationFixed || sprite.knockbackActive(), playback?.name, isCurrentPlayer(),
     ));
@@ -1381,6 +1434,7 @@
     activeControlDirectionReleaseTimers.forEach(timer => clearTimeout(timer));
     activeControlDirectionReleaseTimers.clear();
     xSubscription.unsubscribe();
+    freezeSubscriptions.forEach((subscription) => subscription.unsubscribe());
     ySubscription.unsubscribe();
     await lastValueFrom(hooks.callHooks("client-sprite-onDestroy", sprite)) 
     await lastValueFrom(hooks.callHooks("client-sceneMap-onRemoveSprite", client.sceneMap, sprite))
@@ -1413,7 +1467,8 @@
       (controls) => client.setKeyboardControls(controls)
     );
 
-    effect(() => {
+    // Created after the setup, these effects are not released with the component
+    const cameraFollow = effect(() => {
       const followRevision = client.cameraFollowRevision();
       if (!shouldFollowCamera()) {
         appliedCameraFollowRevision = null;
@@ -1443,7 +1498,7 @@
       appliedCameraFollowRevision = appliedCameraFollowOwnership ? followRevision : null;
     })
 
-    effect(() => {
+    const cameraPosition = effect(() => {
       if (!shouldFollowCamera() || !ownsCameraFollow(appliedCameraFollowOwnership)) return;
       const viewport = element.props.context?.viewport;
       if (!viewport || !element.componentInstance) return;
@@ -1451,6 +1506,8 @@
     })
 
     return () => {
+      cameraFollow.subscription.unsubscribe();
+      cameraPosition.subscription.unsubscribe();
       controlsSubscription?.unsubscribe();
       if (ownsCameraFollowRevision(appliedCameraFollowRevision, client.cameraFollowRevision())) {
         clearCameraFollowPlugins(element.props.context?.viewport, appliedCameraFollowOwnership);
@@ -1498,8 +1555,35 @@
     processMovementInput(held[held.length - 1]);
   };
 
+  const offscreenCharacter = new OffscreenCharacter();
+  let mountedElement = null;
+  mount((element) => {
+    mountedElement = element;
+    return () => { mountedElement = null; };
+  });
+
+  // Its size changes with its graphics: it is drawn a moment, then measured again
+  effect(() => {
+    graphicsSignals();
+    imageDimensions();
+    resolvedEventComponents();
+    offscreenCharacter.remeasure();
+  });
+
+  // A character out of the screen is not drawn (`hideOffscreenCharacters` of the client config)
+  const updateOffscreen = () => {
+    const instance = mountedElement?.componentInstance;
+    const view = mountedElement?.props.context?.viewport?.getVisibleBounds?.();
+    const alwaysDrawn = client.globalConfig?.hideOffscreenCharacters === false || isMe() || shouldFollowCamera();
+    const next = !instance || instance.destroyed || !view || alwaysDrawn
+      ? offscreenCharacter.show()
+      : offscreenCharacter.update(instance.x, instance.y, view, () => instance.getLocalBounds());
+    if (next !== isOffscreen()) isOffscreen.set(next);
+  };
+
   tick(() => {
     processHeldKeyboardDiagonal();
+    updateOffscreen();
     hooks.callHooks("client-sprite-onUpdate").subscribe()
   })
 </script>

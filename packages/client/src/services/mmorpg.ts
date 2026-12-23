@@ -31,6 +31,19 @@ export interface MmorpgOptions {
     onConnectionClosed?: (info: ConnectionClosedInfo) => void;
 }
 
+/**
+ * `crypto.randomUUID` only exists over HTTPS or on localhost: without this, a phone could not join a development
+ * server by its network address. The identifier recognizes the player, so it stays cryptographically random.
+ */
+function createConnectionId(): string {
+  if (typeof crypto.randomUUID === "function") return crypto.randomUUID();
+  const bytes = crypto.getRandomValues(new Uint8Array(16));
+  bytes[6] = (bytes[6] & 0x0f) | 0x40;
+  bytes[8] = (bytes[8] & 0x3f) | 0x80;
+  const hex = Array.from(bytes, (byte) => byte.toString(16).padStart(2, "0")).join("");
+  return [hex.slice(0, 8), hex.slice(8, 12), hex.slice(12, 16), hex.slice(16, 20), hex.slice(20)].join("-");
+}
+
 export class BridgeWebsocket extends AbstractWebsocket {
   readonly mode = "mmorpg" as const;
   readonly deferConnection: boolean;
@@ -61,7 +74,7 @@ export class BridgeWebsocket extends AbstractWebsocket {
     const key = "rpgjs-user-id";
 
     if (scope === "ephemeral") {
-      return crypto.randomUUID();
+      return createConnectionId();
     }
 
     const storage =
@@ -74,7 +87,7 @@ export class BridgeWebsocket extends AbstractWebsocket {
       return existing;
     }
 
-    const id = crypto.randomUUID();
+    const id = createConnectionId();
     storage.setItem(key, id);
     return id;
   }

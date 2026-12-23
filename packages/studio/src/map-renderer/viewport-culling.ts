@@ -33,6 +33,31 @@ export function createViewportCullKey(bounds: StudioViewportBounds, gridSize: nu
   ].join(":");
 }
 
+/**
+ * What the camera is about to show when a map opens: the hero receives a position some frames before the camera moves
+ * to them, and the terrain around them is the one to paint first.
+ *
+ * @returns the bounds around the hero, `view` when the camera does not follow them, or `null` while their position is
+ * not received yet
+ */
+export function getStartViewportBounds(
+  engine: any,
+  view: StudioViewportBounds | null,
+  map: { width: number; height: number; scale?: number }
+): StudioViewportBounds | null {
+  const hero = engine?.sceneMap?.getCurrentPlayer?.();
+  if (!view || !hero || engine.cameraFollowTargetId?.() || (map.scale ?? 1) !== 1) return view;
+  const x = Number(hero.x?.());
+  const y = Number(hero.y?.());
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return view;
+  if (x === 0 && y === 0) return null;
+  return {
+    ...view,
+    x: Math.max(0, Math.min(map.width - view.width, x - view.width / 2)),
+    y: Math.max(0, Math.min(map.height - view.height, y - view.height / 2)),
+  };
+}
+
 function getRendererScreen(engine: any): StudioViewportBounds | null {
   const renderer = engine?.renderer;
   const screen = renderer?.screen;

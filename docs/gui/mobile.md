@@ -51,12 +51,47 @@ Available options:
 | --- | --- |
 | `id` | GUI id. Defaults to `mobile-gui`. |
 | `enabled` | `"auto"`, `"always"`, `"never"`, or a predicate. Defaults to `"auto"`. |
-| `layout` | Positions the overlay. Use `joystickSide`, `margin`, `buttonsMargin`, `joystickMargin`, and `gap` to tune placement. |
+| `layout` | Positions the overlay. Use `joystickSide`, `margin`, `buttonsMargin`, `joystickMargin`, `gap`, and `buttons` (`"row"` or `"arc"`) to tune placement. |
 | `components` | Replaces the default CanvasEngine joystick or button components. |
 | `joystick` | Set to `false` to hide it, or pass colors, scale, and movement settings. `outerScale` and `innerScale` are available when using custom joystick sprites. |
 | `buttons.action` | Shows the A button and triggers the `action` control. |
 | `buttons.back` | Shows the B button and triggers the `back` control. |
 | `buttons.dash` | Shows the D button and triggers the `dash` control. |
+
+## Arrange the Buttons
+
+With four buttons or more, they are placed in an arc around the action button:
+all of them stay under the thumb, and they fit next to the joystick on a phone
+held upright. Fewer buttons stay in a row. Choose with `layout.buttons`:
+
+```ts
+withMobile({ layout: { joystickSide: 'left', buttons: 'arc' } })
+```
+
+A letter says little on a touch screen. Give a button an `icon`: the address of
+a picture, or a function that returns it. When the function reads signals, the
+picture follows them.
+
+```ts
+withMobile({
+  buttons: {
+    action: { enabled: true, icon: () => (nearVillager() ? 'icons/talk.png' : 'icons/sword.png') },
+    heavy: { enabled: true, icon: 'icons/heavy.png' }
+  }
+})
+```
+
+A held button is released when its finger is lifted, even if it slid off the
+button in the meantime.
+
+A GUI that covers the screen takes the touches meant for these controls. Let
+them through with a CSS rule on its root, in the `<style>` of the component
+(Pixi overwrites the inline style of a `DOMContainer`):
+
+```css
+.my-hud { pointer-events: none !important; }
+.my-hud button { pointer-events: auto; }
+```
 
 ## Customize Components
 

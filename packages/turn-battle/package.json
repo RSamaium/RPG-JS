@@ -34,16 +34,16 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@canvasengine/presets": "^2.6.0",
+    "@canvasengine/presets": "^2.6.2",
     "@rpgjs/battle-kit": "workspace:^",
     "@rpgjs/client": "workspace:^",
     "@rpgjs/common": "workspace:^",
     "@rpgjs/server": "workspace:^",
     "@rpgjs/vite": "workspace:^",
-    "canvasengine": "^2.6.0"
+    "canvasengine": "^2.7.1"
   },
   "devDependencies": {
-    "@canvasengine/compiler": "2.5.0",
+    "@canvasengine/compiler": "2.5.1",
     "vite": "^8.0.16",
     "vite-plugin-dts": "^5.0.2"
   },

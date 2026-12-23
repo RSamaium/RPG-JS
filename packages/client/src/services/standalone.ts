@@ -58,7 +58,7 @@ class BridgeWebsocket extends AbstractWebsocket {
   }
 
   private async _connection(listeners?: (data: any) => void) {
-    this.detachCurrentSocket();
+    await this.leaveCurrentRoom();
     await this.connectToRoom();
     listeners?.(this.socket)
     return this.socket
@@ -188,6 +188,14 @@ class BridgeWebsocket extends AbstractWebsocket {
       Object.entries(query)
         .filter((entry): entry is [string, string] => typeof entry[1] === "string")
     );
+  }
+
+  /** Detach the socket, then tell the room that the player is gone, as a real connection does when it closes. */
+  private async leaveCurrentRoom() {
+    const { socket } = this;
+    if (!socket) return;
+    this.detachCurrentSocket();
+    await socket.server?.onClose?.(socket.conn);
   }
 
   private detachCurrentSocket() {

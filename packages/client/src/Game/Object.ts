@@ -125,6 +125,20 @@ export const mergeFreshFramePayload = (
   return frames.length > MAX_FRAME_BACKLOG ? frames.slice(-1) : frames;
 };
 
+/**
+ * The clock of the engine outlives the maps: it must not keep the objects that left them, nor their sprites.
+ * Out of the class, so that the callback does not capture the object.
+ *
+ * @internal
+ */
+export const applyFramesOnTick = (engine: RpgClientEngine, reference: WeakRef<RpgClientObject>): void => {
+  const subscription: Subscription = engine.tick.subscribe(() => {
+    const object = reference.deref();
+    if (object) object.applyNextFrame(engine);
+    else subscription.unsubscribe();
+  });
+};
+
 export abstract class RpgClientObject extends RpgCommonPlayer {
   abstract _type: string;
   emitParticleTrigger = trigger();
@@ -179,27 +193,20 @@ export abstract class RpgClientObject extends RpgCommonPlayer {
       this.graphicsSignals.set(keepResolvedSheets(sheets));
     });
 
-    engine.tick
-      .pipe
-      //throttleTime(10)
-      ()
-      .subscribe(() => {
-        const frame = this.frames.shift();
-        if (frame) {
-          if (typeof frame.x !== "number" || typeof frame.y !== "number") return;
-          const frameTs = this.getFrameTimestamp(frame);
-          if (frameTs > 0 && frameTs <= this.lastAppliedFrameTs) return;
-          engine.scene.setBodyPosition(
-            this.id,
-            frame.x,
-            frame.y,
-            "top-left"
-          );
-          if (frameTs > this.lastAppliedFrameTs) {
-            this.lastAppliedFrameTs = frameTs;
-          }
-        }
-      });
+    applyFramesOnTick(engine, new WeakRef(this));
+  }
+
+  /** @internal Move the body to the next position received from the server. */
+  applyNextFrame(engine: RpgClientEngine): void {
+    const frame = this.frames.shift();
+    if (!frame) return;
+    if (typeof frame.x !== "number" || typeof frame.y !== "number") return;
+    const frameTs = this.getFrameTimestamp(frame);
+    if (frameTs > 0 && frameTs <= this.lastAppliedFrameTs) return;
+    engine.scene.setBodyPosition(this.id, frame.x, frame.y, "top-left");
+    if (frameTs > this.lastAppliedFrameTs) {
+      this.lastAppliedFrameTs = frameTs;
+    }
   }
 
   private getFrameTimestamp(frame: Frame): number {

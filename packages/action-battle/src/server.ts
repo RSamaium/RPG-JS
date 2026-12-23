@@ -48,7 +48,8 @@ import { setActionBattleInvincibility } from "./core/hit-reaction";
 import {
   canActionBattleDodge,
   resolveActionBattleCharge,
-  resolveActionBattleComboStep,
+  resolveActionBattleComboDelay,
+  resolveActionBattleComboProfile,
 } from "./core/player-combat";
 import {
   canActionBattleUseTarget,
@@ -136,7 +137,6 @@ const beginPlayerAttackLock = (
   );
 
   if (movementDuration > 0) {
-    player.pendingInputs = [];
     player.lastProcessedInputTs = 0;
     (map as any)?.stopMovement?.(player);
     acquireActionBattleControl(player, {
@@ -746,34 +746,12 @@ const resolvePlayerComboProfile = (
   now = Date.now()
 ) => {
   const base = resolvePlayerAttackProfile(player, options);
-  const combo = objectOption(options.combat?.player?.combo);
-  if (!combo?.enabled || !combo.steps?.length) {
-    return { profile: base, step: 0 };
-  }
   // Combo steps are melee swings: a ranged weapon keeps the timing of its own shot.
   const weapon = resolveActionBattleWeapon(player);
   if (weapon && getActionBattleActionConfig(weapon)?.mode === "projectile") {
     return { profile: base, step: 0 };
   }
-  const state = getPlayerCombatState(player);
-  const step = resolveActionBattleComboStep({
-    comboIndex: state.comboIndex,
-    lastAttackAt: state.lastAttackAt,
-    now,
-    stepCount: combo.steps.length,
-    resetMs: combo.resetMs ?? 700,
-  });
-  return {
-    profile: normalizeActionBattleAttackProfile(
-      mergeAttackProfileOverrides(base, combo.steps[step]),
-      {
-        lockMovement: options.attack?.lockMovement,
-        lockDurationMs: options.attack?.lockDurationMs,
-        hitboxes: options.attack?.hitboxes,
-      }
-    ),
-    step,
-  };
+  return resolveActionBattleComboProfile(base, options, getPlayerCombatState(player), now);
 };
 
 const resolveSignal = (value: any) =>
@@ -1814,20 +1792,14 @@ export const createActionBattleServer = (
         if (input.action == Control.Action) {
           // The action key talks to an NPC (or opens a chest) instead of attacking
           if (input.interactedWithEvent) return;
-          const combo = objectOption(options.combat?.player?.combo);
           const lockedUntil = Number((player as any).__actionBattleAttackLockedUntil ?? 0);
           if (lockedUntil > now) {
-            const remaining = lockedUntil - now;
-            if (
-              combo?.enabled &&
-              remaining <=
-                (combo.bufferMs ??
-                  activeProfile?.control.inputBufferMs ??
-                  160) &&
-              !state.queuedCombo
-            ) {
+            const delay = resolveActionBattleComboDelay(options, activeProfile, state, lockedUntil - now);
+            if (delay !== null) {
               state.queuedCombo = true;
               setTimeout(() => {
+                // A roll or the shield gave the blow up
+                if (!state.queuedCombo) return;
                 state.queuedCombo = false;
                 const next = resolvePlayerComboProfile(player, options);
                 if (
@@ -1838,7 +1810,7 @@ export const createActionBattleServer = (
                   state.lastAttackAt = Date.now();
                   state.comboIndex = next.step + 1;
                 }
-              }, remaining + 1);
+              }, delay);
             }
             return;
           }

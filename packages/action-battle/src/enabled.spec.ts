@@ -1,6 +1,7 @@
 import { MAXHP } from "@rpgjs/server";
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { BattleAi } from "./ai.server";
+import { createActionBattleClient } from "./client";
 import { isActionBattleEnabled, setActionBattleOptions } from "./config";
 import { ACTION_BATTLE_SKILL_USE, createActionBattleServer } from "./server";
 
@@ -42,6 +43,25 @@ describe("action battle enabled option", () => {
 
     (server.player?.onInput as any)(createSkillPlayer("hero", onUse), input);
     expect(onUse).toHaveBeenCalledTimes(1);
+  });
+
+  test("the client shows no attack and sends no dodge when it is off for its player", () => {
+    const press = (enabled: any) => {
+      const player = { id: "other", canMove: true, getDirection: () => "down", changeDirection: vi.fn(), setAnimation: vi.fn() };
+      const visual = vi.fn();
+      const engine = {
+        scene: { getCurrentPlayer: () => player }, interruptCurrentPlayerMovement: vi.fn(), processAction: vi.fn(),
+      };
+      const client = createActionBattleClient({ enabled, visual, combat: { player: { dodge: { enabled: true } } } } as any);
+      const onInput = client.engine?.onInput as any;
+      onInput(engine, { input: "action", data: { direction: "down" } });
+      onInput(engine, { input: { type: "dash", direction: { x: 1, y: 0 } } });
+      return [visual.mock.calls.length > 0, engine.processAction.mock.calls.length];
+    };
+    expect(press(true)).toEqual([true, 1]);
+    expect(press(({ player }: any) => player?.id === "hero")).toEqual([false, 0]);
+    // A function made for the server only
+    expect(press(({ player }: any) => player.getVariable("fight"))).toEqual([true, 1]);
   });
 
   test("does not open the hotbar of a player it skips", () => {
