@@ -1,5 +1,35 @@
 # @rpgjs/playground-chat
 
+## 1.0.9
+
+### Patch Changes
+
+- Updated dependencies [edf3582]
+- Updated dependencies [19f8a68]
+- Updated dependencies [7c01d13]
+- Updated dependencies [500f882]
+- Updated dependencies [30b1262]
+- Updated dependencies [a567cb1]
+- Updated dependencies [81b8951]
+- Updated dependencies [c2e2da3]
+- Updated dependencies [39966f7]
+- Updated dependencies [76f5186]
+- Updated dependencies [a076f58]
+- Updated dependencies [cdf0592]
+- Updated dependencies [ca38e4f]
+- Updated dependencies [f3c683b]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [61da90a]
+- Updated dependencies [031e95e]
+- Updated dependencies [1cdd441]
+- Updated dependencies [460ce6a]
+- Updated dependencies [7634984]
+  - @rpgjs/server@5.5.1
+  - @rpgjs/chat@5.1.4
+  - @rpgjs/client@5.7.0
+  - @rpgjs/vite@5.0.9
+  - @rpgjs/common@5.4.1
+
 ## 1.0.8
 
 ### Patch Changes

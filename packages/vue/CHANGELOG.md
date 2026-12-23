@@ -1,5 +1,38 @@
 # @rpgjs/vue
 
+## 5.0.9
+
+### Patch Changes
+
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- Updated dependencies [19f8a68]
+- Updated dependencies [7c01d13]
+- Updated dependencies [500f882]
+- Updated dependencies [30b1262]
+- Updated dependencies [a567cb1]
+- Updated dependencies [81b8951]
+- Updated dependencies [39966f7]
+- Updated dependencies [76f5186]
+- Updated dependencies [a076f58]
+- Updated dependencies [cdf0592]
+- Updated dependencies [ca38e4f]
+- Updated dependencies [f3c683b]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [61da90a]
+- Updated dependencies [031e95e]
+- Updated dependencies [1cdd441]
+- Updated dependencies [7634984]
+  - @rpgjs/client@5.7.0
+  - @rpgjs/common@5.4.1
+
 ## 5.0.8
 
 ### Patch Changes
