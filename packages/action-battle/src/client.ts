@@ -15,7 +15,7 @@ import {
   stopAttackPreview,
 } from "./ui/state";
 import { ActionBattleOptions } from "./types";
-import { normalizeActionBattleOptions } from "./config";
+import { normalizeActionBattleOptions, isActionBattleEnabled } from "./config";
 import { getNormalizedActionBattleAttackProfile } from "./core/attack-runtime";
 import {
   applyActionBattleAttackDirection,
@@ -221,6 +221,15 @@ const playLocalPlayerAttackAnimation = (
   });
 };
 
+/** The server decides: when a function reads what only the server knows and fails here, go on predicting. */
+const isEnabledOnClient = (engine: RpgClientEngine, options: ActionBattleOptions) => {
+  try {
+    return isActionBattleEnabled({ player: engine.scene?.getCurrentPlayer?.() as any }, options);
+  } catch {
+    return true;
+  }
+};
+
 const showLocalAttackPreview = (player: any, options: ActionBattleOptions) => {
   const attackPreview = options.ui?.attackPreview as any;
   if (!player || attackPreview?.enabled === false) return;
@@ -329,6 +338,7 @@ export const createActionBattleClient = (
         bindWeaponProfile();
       },
       onInput(engine: RpgClientEngine, { input, data }: any) {
+        if (!isEnabledOnClient(engine, normalized)) return;
         if (input?.type === "dash") {
           const dodge = normalized.combat?.player?.dodge;
           if (dodge && typeof dodge === "object" && dodge.enabled !== false) {
