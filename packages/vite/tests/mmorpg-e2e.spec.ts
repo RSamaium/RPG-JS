@@ -194,6 +194,60 @@ describe("MMORPG end-to-end", () => {
     expect(currentPlayer.y()).toBe(100);
   });
 
+  test("synchronizes the items, skills and states given in onConnected, then removed and added", async () => {
+    let serverPlayer: RpgPlayer | undefined;
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      // The map room restores the items and skills of the transferred player from their ids
+      database: {
+        bow: { name: "Bow" },
+        bomb: { name: "Bomb" },
+        fire: { name: "Fire" },
+        ice: { name: "Ice" },
+        poison: { id: "poison", name: "Poison" },
+        rage: { id: "rage", name: "Rage" },
+      } as unknown as RpgServer["database"],
+      player: {
+        async onConnected(player) {
+          player.addItem({ id: "bow", name: "Bow" } as any, 1);
+          player.addItem({ id: "bomb", name: "Bomb" } as any, 5);
+          player.learnSkill({ id: "fire", name: "Fire" } as any);
+          player.learnSkill({ id: "ice", name: "Ice" } as any);
+          player.addState({ id: "poison", name: "Poison" } as any);
+          player.addState({ id: "rage", name: "Rage" } as any);
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+        onJoinMap(player) {
+          serverPlayer = player;
+        },
+      },
+    }) as RpgServer);
+
+    const engine = await startClient(server.host);
+    const currentPlayer: any = await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    const inventory = () => currentPlayer.items().map((item: any) => [item.name(), item.quantity()]);
+
+    await waitFor(() => serverPlayer && currentPlayer.items().length === 2, "the inventory");
+    expect(inventory()).toEqual([["Bow", 1], ["Bomb", 5]]);
+    expect(currentPlayer.skills().map((skill: any) => skill.name())).toEqual(["Fire", "Ice"]);
+    expect(currentPlayer.states().map((state: any) => state.name)).toEqual(["Poison", "Rage"]);
+
+    serverPlayer!.addItem({ id: "bomb", name: "Bomb" } as any, 2);
+    await waitFor(() => currentPlayer.items()[1]?.quantity() === 7, "the new quantity");
+    expect(inventory()).toEqual([["Bow", 1], ["Bomb", 7]]);
+
+    serverPlayer!.removeItem("bow", 1);
+    serverPlayer!.forgetSkill("fire");
+    serverPlayer!.removeState("poison");
+    await waitFor(() => currentPlayer.items().length === 1, "the removed item");
+    serverPlayer!.addItem("bow", 3);
+    serverPlayer!.addState("poison");
+    await waitFor(() => currentPlayer.items().length === 2, "the item added again");
+    expect(inventory()).toEqual([["Bomb", 7], ["Bow", 3]]);
+    expect(currentPlayer.skills().map((skill: any) => skill.name())).toEqual(["Ice"]);
+    expect(currentPlayer.states().map((state: any) => state.name)).toEqual(["Rage", "Poison"]);
+  });
+
   test("runs a player.connect script when provideScripts comes after provideServerModules", async () => {
     // The order of docs/guide/scripts.md: the lobby must see the Scripts module even though it is given last.
     const logs: string[] = [];

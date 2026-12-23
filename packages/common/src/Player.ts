@@ -142,7 +142,7 @@ export class RpgCommonPlayer {
   @sync() _class = gameplaySignal<any>({});
   @sync({ classType: Item, transform: toCloneableSyncValue }) items = gameplaySignal<Item[]>([]);
   @sync({ transform: toCloneableSyncValue }) equipments = gameplaySignal<any[]>([]);
-  @sync() states = gameplaySignal<any[]>([]);
+  @sync({ transform: toCloneableSyncValue }) states = gameplaySignal<any[]>([]);
   @sync(Skill) skills = gameplaySignal<Skill[]>([]);
   @sync() hotbar = gameplaySignal<HotbarState>(createHotbarState());
   @sync() _effects = gameplaySignal<any[]>([]);
