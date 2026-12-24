@@ -1,6 +1,6 @@
 <Container
   x={smoothX}
-  y={smoothY}
+  y={drawnY}
   zIndex={z}
   controls
   onBeforeDestroy
@@ -102,6 +102,7 @@
   import { OffscreenCharacter } from "../services/offscreenCharacter";
   import { warmTexture } from "../services/textureWarmup";
   import { RemoteSmoothing, resolveRemoteSmoothingOptions } from "./remote-smoothing";
+  import { resolveSpriteOffsetY, SpriteOffset } from "./sprite-offset";
   import { resolveCharacterAnimation, resolveShownAnimation } from "./character-animation";
   import {
     loadCachedSpriteSheetAlphaBounds,
@@ -751,6 +752,22 @@
   const smoothY = animatedSignal(y(), {
     duration: isMe() ? 0 : 0,
   });
+
+  // Only the drawing goes up or down, on a step or in a hole (`spriteOffsetY` of the client config)
+  const spriteOffset = new SpriteOffset();
+  const offsetY = signal(0);
+  const drawnY = computed(() => {
+    const offset = offsetY();
+    return smoothY() + offset;
+  });
+  const updateSpriteOffset = (deltaTime) => {
+    const target = resolveSpriteOffsetY(client.globalConfig?.spriteOffsetY, () => {
+      const box = hitbox?.();
+      return { x: smoothX() + (box?.w ?? 0) / 2, y: smoothY() + (box?.h ?? 0) / 2, sprite };
+    });
+    const next = spriteOffset.next(target, deltaTime ?? 16);
+    if (next !== offsetY()) offsetY.set(next);
+  };
 
   const z = computed(() => {
     const box = hitbox?.()
@@ -1581,8 +1598,9 @@
     if (next !== isOffscreen()) isOffscreen.set(next);
   };
 
-  tick(() => {
+  tick(({ deltaTime }) => {
     processHeldKeyboardDiagonal();
+    updateSpriteOffset(deltaTime);
     updateOffscreen();
     hooks.callHooks("client-sprite-onUpdate").subscribe()
   })

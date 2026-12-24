@@ -146,7 +146,8 @@
               "advanced/latency-simulation",
               "advanced/packet-loss-simulation",
               "advanced/remote-smoothing",
-              "advanced/offscreen-characters"
+              "advanced/offscreen-characters",
+              "advanced/sprite-offset"
             ]
           }
         ]
