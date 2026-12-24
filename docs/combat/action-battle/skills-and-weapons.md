@@ -372,6 +372,10 @@ player.assignHotbarSlot(0, { type: "item", id: "bomb" });
   applied where the projectile ends instead of on contact. Set
   `falloff: false` for full damage everywhere and `hitsUser: true` for a bomb
   that also catches its thrower.
+- `area.onEffect` is called on the server once the area has taken effect, even
+  when it caught nobody. It receives the center (`x`, `y`), the `radius`, the
+  `map`, the `attacker` and the `targets`. Use it to change the map: a crater, a
+  wall that falls, a fire that starts.
 - Events that react to projectiles with `onProjectileHit` (a switch, a bush)
   are hit by these items too, without damage.
 - Items without `action` keep the regular hotbar behavior.
