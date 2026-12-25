@@ -96,3 +96,19 @@ describe("the character selection in the lobby", () => {
     expect(player.changeMap).toHaveBeenCalled();
   });
 });
+
+describe("the database the lobby loads before the player is accepted", () => {
+  it("is empty when the server holds several projects: the player is not turned away", async () => {
+    mockStudio();
+    const load = (studioServer({ resolveStartup: async () => ({ projectId: "project-a", flow: "new-game" }) }) as any).database;
+    await expect(load({})).resolves.toEqual({});
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("comes from the data provider given to the game", async () => {
+    mockStudio();
+    const load = (studioServer({ projectId: "project-a", dataProvider: { kind: "online", getDatabase: async () => records } as any }) as any).database;
+    expect(Object.keys(await load({}))).toEqual(expect.arrayContaining(["hero", "strike", "warrior"]));
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+});
