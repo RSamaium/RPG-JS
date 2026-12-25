@@ -224,6 +224,123 @@ describe('World', () => {
     });
   });
 
+  describe('changes that the step finds by itself', () => {
+    const add = (world: World, x: number) => {
+      const entity = world.createEntity({ position: { x, y: 0 }, width: 20, height: 20, mass: Infinity });
+      entity.freeze();
+      world.step();
+      return entity;
+    };
+    const at = (world: World, x: number) => world.queryAABB(new AABB(x - 1, -1, x + 1, 1));
+
+    it('finds a static entity whose position object was replaced', () => {
+      const world = new World();
+      const entity = add(world, 0);
+      entity.position = new Vector2(1000, 0);
+      world.step();
+      expect(at(world, 1000)).toContain(entity);
+      expect(at(world, 0)).not.toContain(entity);
+    });
+
+    it('finds a static entity that got a capsule', () => {
+      const world = new World();
+      const entity = add(world, 0);
+      const update = vi.spyOn((world as any).spatialPartition, 'update');
+      world.step();
+      expect(update).not.toHaveBeenCalled();
+      entity.capsule = { radius: 5, height: 30 };
+      world.step();
+      expect(update).toHaveBeenCalledTimes(1);
+      entity.capsule.height = 40;
+      world.step();
+      expect(update).toHaveBeenCalledTimes(2);
+    });
+
+    it('moves an entity that was unfrozen, then holds it once frozen again', () => {
+      const world = new World();
+      const entity = world.createEntity({ position: { x: 0, y: 0 }, radius: 10, mass: 1 });
+      entity.freeze();
+      world.step();
+      entity.unfreeze();
+      entity.velocity.set(60, 0);
+      world.step();
+      const moved = entity.position.x;
+      expect(moved).toBeGreaterThan(0);
+      entity.freeze();
+      world.step();
+      expect(entity.position.x).toBe(moved);
+    });
+
+    it('follows a static entity that was removed, moved, then added again', () => {
+      const world = new World();
+      const entity = add(world, 0);
+      world.removeEntity(entity);
+      entity.position.set(1000, 0);
+      world.addEntity(entity);
+      world.step();
+      entity.position.set(2000, 0);
+      world.step();
+      expect(at(world, 2000)).toContain(entity);
+      expect(at(world, 1000)).not.toContain(entity);
+    });
+  });
+
+  describe('static entities with manualSync', () => {
+    const wall = (world: World, x: number) => world.createEntity({ position: { x, y: 0 }, width: 20, height: 20, mass: Infinity, state: EntityState.Static, manualSync: true });
+    const at = (world: World, x: number) => world.queryAABB(new AABB(x - 1, -1, x + 1, 1));
+
+    it('blocks, and is only looked at again after updateEntity()', () => {
+      const world = new World();
+      const entity = wall(world, 100);
+      const hero = world.createEntity({ position: { x: 85, y: 0 }, radius: 10, mass: 1 });
+      const enter = vi.fn();
+      world.getEvents().onCollisionEnter(enter);
+      world.step();
+      expect(enter).toHaveBeenCalledTimes(1);
+      expect(hero.position.x).toBeLessThan(85);
+
+      world.step();
+      entity.position.set(1000, 0);
+      world.step();
+      expect(at(world, 1000)).not.toContain(entity);
+      world.updateEntity(entity);
+      expect(at(world, 1000)).toContain(entity);
+      expect(at(world, 100)).not.toContain(entity);
+    });
+
+    it('is seen by a sleeping entity it is moved onto', () => {
+      const world = new World({ sleepThreshold: 0.01 });
+      const entity = wall(world, 1000);
+      const hero = world.createEntity({ position: { x: 0, y: 0 }, radius: 10, mass: 1 });
+      for (let index = 0; index < 5; index += 1) world.step();
+      expect(hero.isSleeping()).toBe(true);
+      const enter = vi.fn();
+      world.getEvents().onCollisionEnter(enter);
+      entity.position.set(5, 0);
+      world.updateEntity(entity);
+      world.step();
+      expect(enter).toHaveBeenCalledTimes(1);
+    });
+
+    it('moves again once unfrozen, and is listed once', () => {
+      const world = new World();
+      const entity = wall(world, 0);
+      world.step();
+      entity.state = EntityState.Dynamic;
+      entity.mass = 1;
+      entity.invMass = 1;
+      world.updateEntity(entity);
+      entity.velocity.set(60, 0);
+      world.step();
+      expect(entity.position.x).toBeGreaterThan(0);
+      expect(world.getEntities()).toEqual([entity]);
+      expect((world as any).watchedRecords).toHaveLength(1);
+      world.removeEntity(entity);
+      world.step();
+      expect((world as any).watchedRecords).toHaveLength(0);
+    });
+  });
+
   describe('lookup by UUID', () => {
     it('finds an entity, and no longer after it is removed or the world is cleared', () => {
       const a = world.createEntity({ uuid: 'a', position: { x: 0, y: 0 }, radius: 10 });

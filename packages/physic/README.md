@@ -406,6 +406,11 @@ entity.height = 48;
 engine.updateEntity(entity);
 ```
 
+At each step the world also looks for direct changes of static entities, which
+costs time on maps with thousands of walls. Create those with
+`manualSync: true`: they are no longer compared, and `updateEntity()` becomes
+required after a direct change.
+
 ## Prediction And Reconciliation
 
 For client prediction, use fixed ticks and snapshots.
