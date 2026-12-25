@@ -454,6 +454,8 @@ const applyChangedStudioRecords = async (map: RpgMap): Promise<void> => {
   if (changed.size === 0) return;
   for (const id of changed) (map as any).addInDatabase(id, records[id], { force: true });
   for (const player of map.getPlayers()) {
+    // Kept by the room but not on the map: its return reads the records again
+    if (!player.getCurrentMap()) continue;
     try {
       await applyChangedRecordsToPlayer(player, map, records, before, changed);
     } catch (error) {
