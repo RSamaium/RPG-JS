@@ -142,11 +142,11 @@ const resolveStudioRuntimeContext = (map?: RpgMap): { gameConfig: any; projectId
 
 const resolvePlayerConfig = async (player: RpgPlayer, map?: RpgMap): Promise<ProjectBasic> => {
   const { gameConfig, projectId } = resolveStudioRuntimeContext(map);
-  const selectedActor = await resolveSelectedStudioActor(player, projectId, gameConfig.mainActorId);
+  const selectedActor = await resolveSelectedStudioActor(player, projectId, gameConfig.mainActorId, map);
   let selectedClass: Record<string, any> | null = null;
   if (selectedActor?.classId) {
     try {
-      const records = await getGameDataProvider().getDatabase(projectId ?? undefined);
+      const records = await readStudioRecords(projectId, map);
       selectedClass = resolveStudioActorClass(selectedActor, records);
     } catch (error) {
       console.warn("[StudioGame] selected actor class preload failed", error);
@@ -391,6 +391,14 @@ const getPublishedStudioDatabase = (map?: RpgMap | RpgGameplayRoom): any => {
   return publishedMapData?.database;
 };
 
+/** The records of the project: the ones a published map brings (an online server cannot read the draft), or the ones of the Studio. */
+const readStudioRecords = async (projectId: string | null, map?: RpgMap): Promise<any[]> => {
+  const published = getPublishedStudioDatabase(map);
+  if (Array.isArray(published)) return published;
+  if (published && typeof published === "object") return Object.values(published);
+  return getGameDataProvider().getDatabase(projectId ?? undefined);
+};
+
 /**
  * Registers the records of the Studio database in the database of a room (a map, or the lobby a player is in before it joins
  * a map), so `databaseById` finds the classes, skills and items of the project there.
@@ -422,6 +430,112 @@ const refreshOnlineStudioDatabase = async (map: RpgMap): Promise<void> => {
   } catch (error) {
     console.error("[StudioGame] database refresh failed", error);
   }
+};
+
+/** The records each room got from its last publication. */
+const publishedRecordsByRoom = new WeakMap<object, Record<string, any>>();
+const LEARNED_SKILL_FIELDS = ["name", "description", "spCost", "icon", "hitRate", "power", "coefficient"];
+const INVENTORY_ITEM_FIELDS = ["name", "description", "price", "atk", "pdef", "sdef", "icon"];
+
+/**
+ * A map published again brings the records of the project: the ones that changed replace the ones the room and its players
+ * hold. The players stay where they are, with their life, their inventory and their progress.
+ */
+const applyChangedStudioRecords = async (map: RpgMap): Promise<void> => {
+  const published = getPublishedStudioDatabase(map);
+  if (!published || typeof published !== "object") return;
+  const records: Record<string, any> = Array.isArray(published) ? normalizeStudioDatabase(published) : published;
+  const before = publishedRecordsByRoom.get(map);
+  publishedRecordsByRoom.set(map, records);
+  // The first version: the room has just read its records
+  if (!before) return;
+
+  const changed = new Set(Object.keys(records).filter((id) => JSON.stringify(before[id]) !== JSON.stringify(records[id])));
+  if (changed.size === 0) return;
+  for (const id of changed) (map as any).addInDatabase(id, records[id], { force: true });
+  for (const player of map.getPlayers()) {
+    // Kept by the room but not on the map: its return reads the records again
+    if (!player.getCurrentMap()) continue;
+    try {
+      await applyChangedRecordsToPlayer(player, map, records, before, changed);
+    } catch (error) {
+      console.error("[StudioGame] the changed records could not be applied to a player", error);
+    }
+  }
+};
+
+/** What a snapshot keeps of the skills or the items of a player: their id and their number. */
+const plainEntries = (entries: any[]): Array<{ id: string; quantity?: number }> => entries.map((entry) => ({
+  id: typeof entry.id === "function" ? entry.id() : entry.id,
+  quantity: typeof entry.quantity === "function" ? entry.quantity() : entry.quantity,
+}));
+
+const applyChangedRecordsToPlayer = async (
+  player: any,
+  map: RpgMap,
+  records: Record<string, any>,
+  before: Record<string, any>,
+  changed: Set<string>,
+): Promise<void> => {
+  const copyFields = (target: any, source: any, fields: string[]) => fields.forEach((field) => target[field].set(source[field]()));
+  // The storage of a room gives plain entries back: they are made whole first
+  const isPlain = (entry: any) => typeof entry.id !== "function";
+  if (player.skills().some(isPlain)) player.skills.set(player.resolveSkillsSnapshot({ skills: plainEntries(player.skills()) }, map).skills);
+  if ([...player.items(), ...player.equipments()].some(isPlain)) {
+    const { items } = player.resolveItemsSnapshot({ items: plainEntries(player.items()) }, map);
+    const { equipments } = player.resolveEquipmentsSnapshot({ items, equipments: plainEntries(player.equipments()) }, map);
+    player.equipments.set(equipments);
+    player.items.set(items);
+  }
+
+  for (const skill of player.skills()) {
+    const id = skill.id();
+    if (!changed.has(id)) continue;
+    const { instance } = player.createSkillInstance(id);
+    copyFields(skill, instance, LEARNED_SKILL_FIELDS);
+    skill._skillData = instance._skillData;
+    if (skill._skillInstance) skill._skillInstance = records[id];
+  }
+
+  for (const item of player.items()) {
+    const id = item.id();
+    if (!changed.has(id)) continue;
+    copyFields(item, player.createItemInstance(id).instance, INVENTORY_ITEM_FIELDS);
+    if (item._itemInstance) item._itemInstance = records[id];
+  }
+  if (player.equipments().some((item: any) => changed.has(item.id()))) {
+    // Tells the screens and the battle that listen to the equipment: the battle only looks at a weapon again when it was put down.
+    // An item in hand is in both lists and writes to the one it was put in last: the inventory comes last.
+    const equipments = [...player.equipments()];
+    player.equipments.set([]);
+    player.equipments.set(equipments);
+    player.items.set([...player.items()]);
+  }
+
+  if (player.states().some((state: any) => changed.has(state.id))) {
+    player.states.set(player.states().map((state: any) => {
+      if (!changed.has(state.id)) return state;
+      // What the game added to the state while it runs is kept
+      const added = Object.entries(state).filter(([key]) => !(key in (before[state.id] ?? {})));
+      return { ...records[state.id], ...Object.fromEntries(added) };
+    }));
+  }
+
+  const classId = player._class?.()?.id;
+  if (changed.has(classId)) {
+    player._class.set(resolveStudioActorClass({ classId }, Object.values(records)) ?? records[classId]);
+  }
+
+  const actorId = selectedStudioActorId(player) ?? resolveStudioRuntimeContext(map).gameConfig.mainActorId;
+  if (changed.has(actorId)) {
+    player.__studioSelectedActor = undefined;
+    const config = await resolvePlayerConfig(player, map);
+    for (const [name, value] of Object.entries(config.parameters ?? {})) player.setParameter(name, value);
+    if (config.expCurve) player.expCurve = config.expCurve;
+    await applyPlayerPresentation(player, config);
+  }
+
+  player.refreshHotbar?.();
 };
 
 /**
@@ -835,6 +949,7 @@ const resolveSelectedStudioActor = async (
   player: RpgPlayer,
   projectId: string | null,
   mainActorId?: string,
+  map?: RpgMap,
 ): Promise<Record<string, any> | null> => {
   const runtimePlayer = player as RpgPlayer & { __studioSelectedActor?: Record<string, any> };
   const selectedId = selectedStudioActorId(player) ?? mainActorId;
@@ -843,7 +958,7 @@ const resolveSelectedStudioActor = async (
     return runtimePlayer.__studioSelectedActor ?? null;
   }
   try {
-    const records = await getGameDataProvider().getDatabase(projectId ?? undefined);
+    const records = await readStudioRecords(projectId, map);
     const actor = records.find((record) => isStudioActorRecord(record) && studioActorRecordId(record) === selectedId);
     if (actor) runtimePlayer.__studioSelectedActor = actor;
     return actor ?? null;
@@ -1401,6 +1516,7 @@ export default (_config?: unknown) => {
           Object.assign(mapData, preparedMapData);
         }
         mapExtended.globalConfig = mapData.config ?? {};
+        await applyChangedStudioRecords(map);
 
         const resolvedEvents = await resolveMapEventReferences(mapData?.events ?? mapData?.data?.events, { useLocalBundleEvents });
         const hydratedEvents = assignStudioEventPlacementIds(

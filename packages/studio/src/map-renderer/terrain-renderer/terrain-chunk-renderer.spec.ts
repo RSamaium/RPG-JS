@@ -145,6 +145,27 @@ describe("StudioTerrainChunkRenderer streamed invalidation", () => {
     expect(destroyChunk).not.toHaveBeenCalled();
   });
 
+  it("keeps what the camera sees now when it moved while the chunks were painted", async () => {
+    const { renderer } = createInstrumentedRenderer();
+    const map = createTerrainMap(768, 1536);
+    const update = {
+      revision: "revision-1",
+      generation: 1,
+      dirtyRegions: [{ x: 0, y: 0, width: 768, height: 1536 }],
+      activeRegions: [{ x: 0, y: 0, width: 768, height: 1536 }],
+    };
+    const drawn = renderer.renderMap(map, {
+      streamUpdate: update,
+      viewportBounds: { x: 0, y: 0, width: 600, height: 400 },
+    });
+    // The camera joins the hero: nothing new to paint, only another view
+    renderer.updateChunkVisibility({ x: 0, y: 1000, width: 600, height: 400 }, 0);
+    await drawn;
+
+    expect((renderer as any).chunks.get("0:1").sprite.visible).toBe(true);
+    expect((renderer as any).chunks.get("0:0").sprite.visible).toBe(false);
+  });
+
   it("destroys an evicted renderer chunk without rebuilding retained chunks", async () => {
     const { renderer, renderChunk, destroyChunk } = createInstrumentedRenderer();
     const map = createTerrainMap();
