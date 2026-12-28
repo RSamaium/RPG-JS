@@ -51,6 +51,9 @@ export function authorizedPublication(request: Request, env: Record<string, unkn
   const token = env[MAP_UPDATE_TOKEN_ENV];
   return typeof token === 'string' && token.length > 0 && isMapUpdateAuthorized(request.headers, token);
 }
+/** The name under which the transport opens the room of the players: the last part of the parties path, then the room. */
+const roomName = (partiesPath: string, id: string) => `${partiesPath.split('/').filter(Boolean).at(-1)}:${id}`;
+
 export async function coordinatorRequest(env: Record<string, unknown>, projectId: string, path: string, body?: unknown) {
   const { coordinator } = publicationBindings(env);
   return coordinator.get(coordinator.idFromName(projectId)).fetch(new Request(
@@ -172,7 +175,7 @@ export class RpgPublicationDurableObject {
       if (!room) { await storage.delete(key); continue; }
       let success = false;
       try {
-        const response = await rooms.get(rooms.idFromName(`map-${mapId}`)).fetch(new Request(
+        const response = await rooms.get(rooms.idFromName(roomName(config.partiesPath, `map-${mapId}`))).fetch(new Request(
           `https://publication.internal${config.partiesPath}/map-${mapId}/publication/update`, {
             method: 'POST', headers: publicationHeaders(this.env),
             body: JSON.stringify({ projectId, ...head, session: room.session }),

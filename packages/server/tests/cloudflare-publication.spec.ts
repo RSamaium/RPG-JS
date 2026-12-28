@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { describe, expect, it, vi } from 'vitest';
+import { createRpgServerWorker } from '../src/cloudflare';
 import { prepareRpgPublication, readManifest, readPublicationMap, type RpgPublicationBucket } from '../src/cloudflare/publication';
 import { configurePublications, RpgPublicationDurableObject } from '../src/cloudflare/publication-coordinator';
 import { PublicationRoom } from '../src/cloudflare/publication-room';
@@ -54,7 +55,7 @@ function harness() {
   });
   const env: Record<string, unknown> = {
     DATA: bucket, RPGJS_MAP_UPDATE_TOKEN: 'test-secret',
-    ROOMS: { idFromName: (id: string) => id, get: (id: string) => ({ fetch: (request: Request) => notify(id, request) }) },
+    ROOMS: { idFromName: (id: string) => id, get: (id: string) => ({ fetch: (request: Request) => notify(id.startsWith('main:') ? id.slice(5) : `another room, ${id}`, request) }) },
     PROJECTS: { idFromName: (id: string) => id, get: (id: string) => ({ fetch: (request: Request) => project(id).fetch(request) }) },
   };
   function project(id = 'game') {
@@ -176,6 +177,18 @@ describe('versioned Cloudflare publication', () => {
     await room.disconnect();
     await h.activate(await h.prepare(3), 2); await h.project().alarm();
     expect(h.notify).toHaveBeenCalledTimes(1);
+  });
+
+  it('notifies the room the players of the map are in', async () => {
+    const h = harness(); await h.activate(await h.prepare()); await h.room().connect();
+    const names: string[] = [];
+    const env = { ...h.env, ROOMS: { idFromName: (name: string) => { names.push(name); return name; }, get: () => ({ fetch: async () => new Response(null, { status: 204 }) }) } };
+    const worker = createRpgServerWorker(class {} as never, { binding: 'ROOMS', requireMapUpdateToken: false, publication: { bucket: 'DATA', coordinator: 'PROJECTS' } });
+    await worker.fetch(new Request('https://game.test/parties/main/map-town'), env, {} as never);
+    const coordinator = new RpgPublicationDurableObject({ storage: h.stores.get('game')! } as never, env);
+    await h.activate(await h.prepare(2), 1); await coordinator.alarm();
+    expect(names).toHaveLength(2);
+    expect(names[1]).toBe(names[0]);
   });
 
   it('does not reload a room when only another map changed', async () => {
