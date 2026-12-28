@@ -65,6 +65,27 @@ export interface WorldConfig {
   minPenetrationDepth?: number;
 }
 
+/** What an entity was when it was last synchronized with the partition. Plain fields: they are compared at every step. */
+interface SyncRecord {
+  entity: Entity;
+  /** Whether the step looks for direct changes of the entity: no longer when it is removed, or static with `manualSync` */
+  watched: boolean;
+  /** False until the first synchronization */
+  synced: boolean;
+  /** Collection that holds the entity, right as long as `state` and `invMass` are those of the entity */
+  isStatic: boolean;
+  state: number;
+  invMass: number;
+  x: number;
+  y: number;
+  rotation: number;
+  width: number;
+  height: number;
+  radius: number;
+  capsuleRadius: number;
+  capsuleHeight: number;
+}
+
 /**
  * Physics world
  * 
@@ -105,6 +126,10 @@ export class World {
   private activeEntities: Entity[] = [];
   /** False for the next step when an entity was added or a static entity changed: every entity is then checked. */
   private restAllowed = false;
+  private syncRecords: Map<Entity, SyncRecord> = new Map();
+  /** The watched records. Those that are no longer watched stay until the next step. */
+  private watchedRecords: SyncRecord[] = [];
+  private watchedRecordsStale = false;
   // Reused set for spatial queries to avoid allocation
   private queryResults: Set<Entity> = new Set();
   private readonly positionQuantizationStep: number | null;
@@ -195,7 +220,10 @@ export class World {
    * @returns The added entity
    */
   public addEntity(entity: Entity): Entity {
-    this.entities.add(entity);
+    if (!this.entities.has(entity)) {
+      this.entities.add(entity);
+      this.createSyncRecord(entity);
+    }
     if (!this.entitiesByUUID.has(entity.uuid)) {
       this.entitiesByUUID.set(entity.uuid, entity);
     }
@@ -276,6 +304,11 @@ export class World {
    */
   public removeEntity(entity: Entity): void {
     if (this.entities.delete(entity)) {
+      const record = this.syncRecords.get(entity);
+      if (record) {
+        this.unwatch(record);
+        this.syncRecords.delete(entity);
+      }
       entity.positionBatch = null;
       this.positionBatch.dirty.delete(entity);
       if (this.entitiesByUUID.get(entity.uuid) === entity) {
@@ -482,7 +515,8 @@ export class World {
    * Updates sleep state for entities
    */
   private updateSleepState(): void {
-    for (const entity of this.entities) {
+    // An entity unfrozen since the start of this step joins them at the next one
+    for (const entity of this.dynamicEntities) {
       if (entity.isStatic() || entity.isSleeping()) {
         continue;
       }
@@ -517,6 +551,9 @@ export class World {
     }
     this.positionBatch.dirty.clear();
     this.entities.clear();
+    this.watchedRecords = [];
+    this.watchedRecordsStale = false;
+    this.syncRecords.clear();
     this.entitiesByUUID.clear();
     this.staticEntities.clear();
     this.dynamicEntities.clear();
@@ -576,13 +613,41 @@ export class World {
    * Static entities do not move: rebuilding their bounds at every step is wasted work, and it is the larger part of the
    * step when a map has thousands of polygon obstacles. They are synchronized once, then again only if their position,
    * size or rotation was changed directly (`updateEntity` also forces it).
+   *
+   * This loop reads every static entity at every step, so it calls no function for those that did not change. Those with
+   * `manualSync` leave it once synchronized.
    */
   private refreshEntitiesInPartition(): void {
     const resting = this.restingEntities;
     resting.clear();
     let restAllowed = this.restAllowed;
     this.restAllowed = true;
-    for (const entity of this.entities) {
+    if (this.watchedRecordsStale) {
+      this.watchedRecords = this.watchedRecords.filter((record) => record.watched);
+      this.watchedRecordsStale = false;
+    }
+    const records = this.watchedRecords;
+    for (let i = 0; i < records.length; i++) {
+      const record = records[i]!;
+      const entity = record.entity;
+      if (record.isStatic) {
+        const position = entity.position;
+        const capsule = entity.capsule;
+        if (
+          record.x === position.x
+          && record.y === position.y
+          && record.state === entity.state
+          && record.invMass === entity.invMass
+          && record.rotation === entity.rotation
+          && record.width === entity.width
+          && record.height === entity.height
+          && record.radius === entity.radius
+          && (capsule
+            ? record.capsuleRadius === capsule.radius && record.capsuleHeight === capsule.height
+            : record.capsuleRadius === -1 && record.capsuleHeight === -1)
+          && record.synced
+        ) continue;
+      }
       if (entity.isStatic()) {
         if (this.isSynced(entity) && this.staticEntities.has(entity)) continue;
         // A static entity that appears or moves can reach resting entities: check all of them in this step
@@ -592,6 +657,7 @@ export class World {
         continue;
       }
       this.syncEntity(entity);
+      if (entity.manualSync && record.isStatic) this.unwatch(record);
     }
     if (!restAllowed) resting.clear();
 
@@ -602,39 +668,62 @@ export class World {
     }
   }
 
-  /**
-   * Position, rotation and size of an entity when it was last synchronized with the partition (numbers: no allocation
-   * per step). A change of shape that these values do not show must go through `updateEntity()`.
-   */
-  private syncedSignatures: WeakMap<Entity, Float64Array> = new WeakMap();
+  private createSyncRecord(entity: Entity): void {
+    const record: SyncRecord = {
+      entity,
+      watched: true,
+      synced: false,
+      isStatic: false,
+      state: 0,
+      invMass: 0,
+      x: 0,
+      y: 0,
+      rotation: 0,
+      width: 0,
+      height: 0,
+      radius: 0,
+      capsuleRadius: -1,
+      capsuleHeight: -1,
+    };
+    this.syncRecords.set(entity, record);
+    this.watchedRecords.push(record);
+  }
 
+  private unwatch(record: SyncRecord): void {
+    record.watched = false;
+    this.watchedRecordsStale = true;
+  }
+
+  /**
+   * Whether the position, rotation and size of an entity are those of its last synchronization. A change of shape that
+   * these values do not show must go through `updateEntity()`.
+   */
   private isSynced(entity: Entity): boolean {
-    const signature = this.syncedSignatures.get(entity);
-    return signature !== undefined
-      && signature[0] === entity.position.x
-      && signature[1] === entity.position.y
-      && signature[2] === entity.rotation
-      && signature[3] === entity.width
-      && signature[4] === entity.height
-      && signature[5] === entity.radius
-      && signature[6] === (entity.capsule?.radius ?? -1)
-      && signature[7] === (entity.capsule?.height ?? -1);
+    const record = this.syncRecords.get(entity);
+    return record !== undefined
+      && record.synced
+      && record.x === entity.position.x
+      && record.y === entity.position.y
+      && record.rotation === entity.rotation
+      && record.width === entity.width
+      && record.height === entity.height
+      && record.radius === entity.radius
+      && record.capsuleRadius === (entity.capsule?.radius ?? -1)
+      && record.capsuleHeight === (entity.capsule?.height ?? -1);
   }
 
   private rememberSynced(entity: Entity): void {
-    let signature = this.syncedSignatures.get(entity);
-    if (!signature) {
-      signature = new Float64Array(8);
-      this.syncedSignatures.set(entity, signature);
-    }
-    signature[0] = entity.position.x;
-    signature[1] = entity.position.y;
-    signature[2] = entity.rotation;
-    signature[3] = entity.width;
-    signature[4] = entity.height;
-    signature[5] = entity.radius;
-    signature[6] = entity.capsule?.radius ?? -1;
-    signature[7] = entity.capsule?.height ?? -1;
+    const record = this.syncRecords.get(entity);
+    if (!record) return;
+    record.synced = true;
+    record.x = entity.position.x;
+    record.y = entity.position.y;
+    record.rotation = entity.rotation;
+    record.width = entity.width;
+    record.height = entity.height;
+    record.radius = entity.radius;
+    record.capsuleRadius = entity.capsule?.radius ?? -1;
+    record.capsuleHeight = entity.capsule?.height ?? -1;
   }
 
   private syncEntityCollection(entity: Entity): void {
@@ -644,6 +733,18 @@ export class World {
     } else {
       this.staticEntities.delete(entity);
       this.dynamicEntities.add(entity);
+    }
+    const record = this.syncRecords.get(entity);
+    if (record) {
+      record.isStatic = this.staticEntities.has(entity);
+      record.state = entity.state;
+      record.invMass = entity.invMass;
+      if (!record.isStatic && !record.watched) {
+        // Drop the stale record first, so that the entity is not listed twice
+        this.watchedRecords = this.watchedRecords.filter((other) => other !== record);
+        record.watched = true;
+        this.watchedRecords.push(record);
+      }
     }
   }
 

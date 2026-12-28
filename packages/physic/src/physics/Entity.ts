@@ -87,6 +87,15 @@ export interface EntityConfig {
   };
   /** Enable continuous collision detection (CCD) */
   continuous?: boolean;
+  /**
+   * Whether the world is told about direct changes of this entity instead of looking for them (default: false).
+   *
+   * At every step, the world compares the position, size and state of each static entity with the previous ones. With
+   * thousands of walls that never move, this is most of the step. Set it to `true` for them: once static, such an entity
+   * is no longer compared, and `updateEntity()` must be called after `position`, `width`, `freeze()`, etc. were changed
+   * directly. `teleport()` of the engine already does it. No effect while the entity is dynamic.
+   */
+  manualSync?: boolean;
   /** Entity state flags */
   state?: EntityState;
   /** Restitution (bounciness) coefficient (0-1) */
@@ -204,6 +213,11 @@ export class Entity {
    * Enable continuous collision detection (CCD)
    */
   public continuous: boolean;
+
+  /**
+   * Whether direct changes of this entity, while static, are only seen after `updateEntity()`
+   */
+  public manualSync: boolean;
 
   /**
    * Entity state flags
@@ -348,6 +362,7 @@ export class Entity {
       this.capsule = config.capsule;
     }
     this.continuous = config.continuous ?? false;
+    this.manualSync = config.manualSync ?? false;
 
     // State
     this.state = config.state ?? EntityState.Dynamic;

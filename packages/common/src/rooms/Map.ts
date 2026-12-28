@@ -1691,7 +1691,8 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
         height: boxHeight,
         mass: Infinity,
         state: EntityState.Static,
-        restitution: 0
+        restitution: 0,
+        manualSync: true
       });
       entity.freeze();
 
@@ -1716,6 +1717,8 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
         width: boxWidth,
         height: boxHeight,
         restitution: 0,
+        // `updateHitbox()` and `setBodyPosition()` tell the engine about a change
+        manualSync: true,
       });
     }
 
