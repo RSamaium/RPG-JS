@@ -539,6 +539,43 @@ describe("executeActionBattleUse", () => {
     });
   });
 
+  test.each([
+    ["the entities it caught, after their damage", 1],
+    ["nobody", 0],
+  ])("tells the game where an area took effect, with %s", (_name, count) => {
+    const emit = vi.fn(() => [{ id: "bomb-1" }]);
+    const target = { ...createEntity("target"), isEvent: () => true };
+    target.applyDamage.mockReturnValue({ damage: 25 });
+    const attacker = createEntity("thrower") as any;
+    const hits = Array.from({ length: count }, () => ({ target, falloff: { linear: () => 1 } }));
+    const map = { projectiles: { emit }, queryArea: vi.fn(() => hits) };
+    attacker.getCurrentMap = () => map;
+    const onEffect = vi.fn(() => {
+      expect(target.applyDamage).toHaveBeenCalledTimes(count);
+    });
+
+    executeActionBattleUse({
+      attacker,
+      usable: {
+        id: "bomb",
+        _type: "item",
+        action: { mode: "projectile", projectile: { type: "bomb" }, area: { radius: 56, onEffect } },
+      },
+    });
+    expect(onEffect).not.toHaveBeenCalled();
+
+    (emit.mock.calls as any)[0][0].onEnd({ x: 120, y: 80 });
+    expect(onEffect).toHaveBeenCalledTimes(1);
+    expect(onEffect).toHaveBeenCalledWith({
+      x: 120,
+      y: 80,
+      radius: 56,
+      attacker,
+      map,
+      targets: hits.map((hit) => hit.target),
+    });
+  });
+
   test("passes projectile precision options to the generic projectile system", () => {
     const emit = vi.fn(() => [{ id: "bolt-1" }]);
     const attacker = {

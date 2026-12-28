@@ -1960,6 +1960,7 @@ export type {
   ActionBattleActionTarget,
   ActionBattleProjectileImpactContext,
   ActionBattleProjectileOptions,
+  ActionBattleAreaEffect,
   ActionBattleAreaOptions,
   ActionBattleSkillEffectContext,
   ActionBattleSkillEffectResult,

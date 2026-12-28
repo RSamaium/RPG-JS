@@ -5,6 +5,8 @@ import { MAXHP, type RpgEvent, type RpgPlayer } from "@rpgjs/server";
 import { ACTION_BATTLE_HOTBAR_USE, createActionBattleServer } from "./server";
 import { createActionEnemy } from "./enemies/factory";
 
+const onEffect = vi.fn();
+
 const Bomb = {
   id: "bomb",
   name: "Bomb",
@@ -15,7 +17,7 @@ const Bomb = {
       type: "bomb",
       trajectory: { type: "arc", range: 200, duration: 0.3, height: 40 },
     },
-    area: { radius: 60 },
+    area: { radius: 60, onEffect },
   },
 };
 
@@ -43,6 +45,7 @@ let fixture: TestingFixture;
 let player: RpgPlayer;
 
 beforeEach(async () => {
+  onEffect.mockClear();
   const server = defineModule({
     maps: [{ id: "arena", file: "", width: 800, height: 600 }],
     database: { bomb: Bomb, boomerang: Boomerang, potion: Potion, sword: Sword },
@@ -111,9 +114,19 @@ describe("items with an action in the hotbar", () => {
     );
     expect(player.getItem("bomb")?.quantity()).toBe(1);
 
+    expect(onEffect).not.toHaveBeenCalled();
+
     run(0.5);
     expect(near.hp).toBeLessThan(500);
     expect(far.hp).toBe(500);
+
+    // The game knows where it exploded and who was caught
+    expect(onEffect).toHaveBeenCalledTimes(1);
+    const effect = onEffect.mock.calls[0][0];
+    expect(effect).toMatchObject({ x: expect.closeTo(276, 0), y: expect.closeTo(116, 0), radius: 60 });
+    expect(effect.map).toBe(player.getCurrentMap());
+    expect(effect.attacker).toBe(player);
+    expect(effect.targets).toEqual([near]);
   });
 
   test("a non consumable boomerang stays in the inventory", async () => {

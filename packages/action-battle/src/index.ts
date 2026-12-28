@@ -108,6 +108,7 @@ export type {
   ActionBattleTargetSelector,
   ActionBattleProjectileImpactContext,
   ActionBattleProjectileOptions,
+  ActionBattleAreaEffect,
   ActionBattleAreaOptions,
   ActionBattleSkillTargetingConfig,
   ActionBattleSkillEffectContext,

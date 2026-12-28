@@ -1,4 +1,4 @@
-import type { ProjectileEmitOptions, RpgEvent, RpgPlayer } from "@rpgjs/server";
+import type { ProjectileEmitOptions, RpgEvent, RpgMap, RpgPlayer } from "@rpgjs/server";
 import type { AttackPattern, EnemyType, AiState } from "../ai.server";
 import type { NormalizedActionBattleHitReactionProfile } from "../types";
 import type {
@@ -102,6 +102,30 @@ export interface ActionBattleAreaOptions {
   graphic?: string;
   /** Hit the user too, like a bomb that catches its thrower. Defaults to `false`. */
   hitsUser?: boolean;
+  /**
+   * Called on the server once the area has taken effect, with the entities it
+   * caught, even when there are none: leave a crater, bring a wall down.
+   *
+   * @example
+   * ```ts
+   * area: { radius: 56, onEffect: ({ map, x, y }) => digHole(map, x, y) }
+   * ```
+   */
+  onEffect?: (effect: ActionBattleAreaEffect) => void;
+}
+
+/** Area that has just taken effect, given to `onEffect`. */
+export interface ActionBattleAreaEffect {
+  /** Center of the circle on the map, in pixels. */
+  x: number;
+  y: number;
+  /** Radius of the circle, in pixels. */
+  radius: number;
+  /** Who used the action. */
+  attacker: ActionBattleEntity;
+  map: RpgMap;
+  /** Players and events caught in the area, after their damage. */
+  targets: ActionBattleEntity[];
 }
 
 export interface ActionBattleActionConfig {

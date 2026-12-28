@@ -305,7 +305,7 @@ const buildActionContext = (input: {
             getActionBattleOptions().combat?.targets
           ),
       });
-      return hits.map((hit: any) => {
+      const results = hits.map((hit: any) => {
         const scale = areaOptions.falloff === false ? 1 : hit.falloff.linear();
         return applyDamageEffect(input.attacker, hit.target, input.skill, input.profile?.reaction, {
           actionId: resolveUsableField(input.usable, "id"),
@@ -316,6 +316,15 @@ const buildActionContext = (input: {
           visual: input.action?.visual,
         });
       });
+      areaOptions.onEffect?.({
+        x: center.x,
+        y: center.y,
+        radius: areaOptions.radius,
+        attacker: input.attacker,
+        map,
+        targets: hits.map((hit: any) => hit.target),
+      });
+      return results;
     },
     projectile(options: ActionBattleProjectileOptions = {}) {
       const map = (input.attacker as any).getCurrentMap?.();
