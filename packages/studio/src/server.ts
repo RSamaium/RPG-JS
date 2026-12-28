@@ -1784,7 +1784,11 @@ export default (_config?: unknown) => {
       }
       const configuredProjectId = getStudioGameRuntimeConfig().projectId?.trim() || null;
       const gameConfig = readGameConfig();
-      const response = await getGameDataProvider().getDatabase(configuredProjectId || gameConfig?._id);
+      const projectId = configuredProjectId || gameConfig?._id;
+      const provider = config.dataProvider ?? getGameDataProvider();
+      // The lobby of a server that holds several projects: which one the player joins is not known yet, and the map brings its database
+      if (!projectId && !config.dataProvider) return {};
+      const response = await provider.getDatabase(projectId);
       const database = normalizeStudioDatabase(response);
       return addStudioDefaultClass(database, resolvedGameConfig);
     },
