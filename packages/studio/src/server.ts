@@ -1902,8 +1902,11 @@ export default (_config?: unknown) => {
       const gameConfig = readGameConfig();
       const projectId = configuredProjectId || gameConfig?._id;
       const provider = config.dataProvider ?? getGameDataProvider();
-      // The lobby of a server that holds several projects: which one the player joins is not known yet, and the map brings its database
-      if (!projectId && !config.dataProvider) return {};
+      // The lobby of a server that holds several projects (`resolveStartup`): which one the player joins is not known yet, and the
+      // map brings its database. The Studio API needs a project too. A bundle holds one project: it is read without its id.
+      const isBundle = provider.kind === "offline" || provider.kind === "published";
+      const needsProject = Boolean(config.resolveStartup) || (provider.kind === "online" && !config.dataProvider);
+      if (!projectId && !isBundle && needsProject) return {};
       const response = await provider.getDatabase(projectId);
       const database = normalizeStudioDatabase(response);
       return addStudioDefaultClass(database, resolvedGameConfig);

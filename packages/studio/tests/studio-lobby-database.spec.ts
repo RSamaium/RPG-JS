@@ -111,4 +111,34 @@ describe("the database the lobby loads before the player is accepted", () => {
     expect(Object.keys(await load({}))).toEqual(expect.arrayContaining(["hero", "strike", "warrior"]));
     expect(fetchMock).not.toHaveBeenCalled();
   });
+
+  it("is empty when the server holds several projects and has its own data provider", async () => {
+    mockStudio();
+    const getDatabase = vi.fn(async (projectId?: string) => {
+      if (!projectId) throw new Error("a project is required");
+      return records;
+    });
+    const load = (studioServer({
+      dataProvider: { kind: "online", getDatabase } as any,
+      resolveStartup: async () => ({ projectId: "project-a", flow: "new-game" }),
+    }) as any).database;
+    await expect(load({})).resolves.toEqual({});
+    expect(getDatabase).not.toHaveBeenCalled();
+  });
+
+  it("comes from the data provider of a game with one project, even without its id", async () => {
+    mockStudio();
+    const load = (studioServer({ dataProvider: { kind: "online", getDatabase: async () => records } as any }) as any).database;
+    expect(Object.keys(await load({}))).toEqual(expect.arrayContaining(["hero", "strike", "warrior"]));
+  });
+
+  it.each(["offline", "published", "auto"] as const)("comes from the bundle of a game without a project id (%s)", async (runtimeMode) => {
+    mockStudio();
+    fetchMock!.mockImplementation(async (input: any) => String(input).endsWith("/database.json")
+      ? Response.json(records)
+      : new Response("Unexpected request", { status: 404 }));
+    const load = (studioServer({}) as any).database;
+    configureStudioGameRuntime({ projectId: null, runtimeMode, bundleBasePath: "http://studio.test/game-data" });
+    expect(Object.keys(await load({}))).toEqual(expect.arrayContaining(["hero", "strike", "warrior"]));
+  });
 });
