@@ -50,6 +50,7 @@ export { RpgClientPlayer } from "./Game/Player";
 export { RpgClientEvent } from "./Game/Event";
 export * from "./Game/ProjectileManager";
 export type { ProjectileFx, ProjectileLook } from "./components/projectile-visual";
+export type { SpriteOffsetContext, SpriteOffsetY } from "./components/sprite-offset";
 export * from "./Game/ClientVisuals";
 export * from "./Game/MusicManager";
 export type {
