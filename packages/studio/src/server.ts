@@ -142,11 +142,11 @@ const resolveStudioRuntimeContext = (map?: RpgMap): { gameConfig: any; projectId
 
 const resolvePlayerConfig = async (player: RpgPlayer, map?: RpgMap): Promise<ProjectBasic> => {
   const { gameConfig, projectId } = resolveStudioRuntimeContext(map);
-  const selectedActor = await resolveSelectedStudioActor(player, projectId, gameConfig.mainActorId);
+  const selectedActor = await resolveSelectedStudioActor(player, projectId, gameConfig.mainActorId, map);
   let selectedClass: Record<string, any> | null = null;
   if (selectedActor?.classId) {
     try {
-      const records = await getGameDataProvider().getDatabase(projectId ?? undefined);
+      const records = await readStudioRecords(projectId, map);
       selectedClass = resolveStudioActorClass(selectedActor, records);
     } catch (error) {
       console.warn("[StudioGame] selected actor class preload failed", error);
@@ -389,6 +389,14 @@ const getPublishedStudioDatabase = (map?: RpgMap | RpgGameplayRoom): any => {
       ? (map as any).data()
       : undefined;
   return publishedMapData?.database;
+};
+
+/** The records of the project: the ones a published map brings (an online server cannot read the draft), or the ones of the Studio. */
+const readStudioRecords = async (projectId: string | null, map?: RpgMap): Promise<any[]> => {
+  const published = getPublishedStudioDatabase(map);
+  if (Array.isArray(published)) return published;
+  if (published && typeof published === "object") return Object.values(published);
+  return getGameDataProvider().getDatabase(projectId ?? undefined);
 };
 
 /**
@@ -835,6 +843,7 @@ const resolveSelectedStudioActor = async (
   player: RpgPlayer,
   projectId: string | null,
   mainActorId?: string,
+  map?: RpgMap,
 ): Promise<Record<string, any> | null> => {
   const runtimePlayer = player as RpgPlayer & { __studioSelectedActor?: Record<string, any> };
   const selectedId = selectedStudioActorId(player) ?? mainActorId;
@@ -843,7 +852,7 @@ const resolveSelectedStudioActor = async (
     return runtimePlayer.__studioSelectedActor ?? null;
   }
   try {
-    const records = await getGameDataProvider().getDatabase(projectId ?? undefined);
+    const records = await readStudioRecords(projectId, map);
     const actor = records.find((record) => isStudioActorRecord(record) && studioActorRecordId(record) === selectedId);
     if (actor) runtimePlayer.__studioSelectedActor = actor;
     return actor ?? null;

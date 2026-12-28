@@ -455,6 +455,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     const streamUpdate = options.streamUpdate ?? data.streamUpdate ?? null;
     const view = options.background ? this.viewportBounds : options.viewportBounds ?? this.viewportBounds;
     const viewMargin = options.background ? this.viewportMargin : options.viewportMargin ?? this.viewportMargin;
+    const viewBefore = this.viewportBounds;
     const viewportKeys = !streamUpdate && options.viewportBounds
       ? this.collectChunkKeys([
           expandBounds(options.viewportBounds, Math.max(0, options.viewportMargin ?? 0)),
@@ -643,7 +644,9 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
 
     this.shownVersion = version;
     if (this.chunks.size >= this.wholeMapChunkCount) this.dropSketch();
-    this.updateChunkVisibility(view, viewMargin);
+    // The camera moved while the chunks were painted: what it sees now stays shown, not what it saw when they were asked
+    if (this.viewportBounds !== viewBefore) this.updateChunkVisibility(this.viewportBounds, this.viewportMargin);
+    else this.updateChunkVisibility(view, viewMargin);
   }
 
   /**

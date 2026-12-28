@@ -16,6 +16,7 @@ import {
 import type {
   StudioTerrainControlRegion,
   StudioTerrainRenderBounds,
+  StudioTerrainRenderData,
 } from "./map-renderer/types";
 import { resolveStudioElementSize } from "./studio-element-size";
 
@@ -735,6 +736,20 @@ export function createStudioMapStreamState(
   } as StudioMapStreamState;
   rebuildState(state);
   return state;
+}
+
+/** Replaces the terrain every chunk is drawn from, and marks what is already there to be drawn again. */
+export function replaceStudioMapStreamTerrain(
+  state: StudioMapStreamState,
+  terrainRenderData: StudioTerrainRenderData
+): void {
+  const { renderData } = state.manifest;
+  state.manifest = {
+    ...state.manifest,
+    renderData: { ...renderData, map: { ...renderData.map, terrainRenderData } },
+  };
+  state.chunks.forEach((chunk) => markTerrainRegion(state, chunk));
+  state.needsRebuild = true;
 }
 
 export function getStudioMapStreamData(
