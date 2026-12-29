@@ -194,6 +194,38 @@ describe("MMORPG end-to-end", () => {
     expect(currentPlayer.y()).toBe(100);
   });
 
+  // Issue #589: the body of the server kept the highest velocity it had before the speed was changed
+  test("a player made faster when it joins the map walks without being put back", async () => {
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+        onJoinMap(player) {
+          player.speed = 8;
+        },
+      },
+    }) as RpgServer);
+
+    const engine: any = await startClient(server.host);
+    const currentPlayer: any = await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    const player = await waitFor(() => joinedPlayer("map-map1"), "the server player");
+    await waitFor(() => currentPlayer.speed === 8, "the speed on the client");
+
+    const reconcile = vi.spyOn(engine, "reconcilePrediction");
+    const startedAt = Date.now();
+    while (Date.now() - startedAt < 1500) {
+      void engine.processInput({ input: Direction.Right });
+      await new Promise((resolve) => setTimeout(resolve, 16));
+    }
+
+    expect(player.x()).toBeGreaterThan(200);
+    expect(reconcile).not.toHaveBeenCalled();
+    expect(player.getCurrentMap()!.getBody(player.id)!.maxLinearVelocity)
+      .toBe(engine.scene.getBody(currentPlayer.id).maxLinearVelocity);
+  });
+
   test("synchronizes the items, skills and states given in onConnected, then removed and added", async () => {
     let serverPlayer: RpgPlayer | undefined;
     const server = await startMmorpgServer(defineModule<RpgServer>({

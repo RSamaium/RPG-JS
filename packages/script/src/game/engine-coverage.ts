@@ -307,7 +307,7 @@ export const ENGINE_COVERAGE: Record<"player" | "event" | "map" | "gui" | "mapPr
         "replaceStreamedStaticHitboxes", "resolveCharacterHitboxSize", "resolveCharacterMass", "resolveHitboxDimension",
         "resolveNumeric", "resolvePhysicsEntityKind", "resolveTrustedMapDimensions", "setCharacterCollisionEnabled",
         "setStaticHitboxElevation", "shouldDisableCharacterCollisions", "staticHitboxBlocksOwner", "stopMovement",
-        "updateCharacterHitbox"
+        "updateCharacterHitbox", "updateCharacterMaxVelocity"
       ],
       "they give objects of the physics engine (a body, a stream of positions), not data: scripts use getBodyPosition, setBodyPosition, queryHitbox, isMoving": [
         "createMovingHitbox", "getBody"
