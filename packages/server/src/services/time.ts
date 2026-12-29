@@ -567,6 +567,8 @@ export class TimeManager {
         for (const map of this.maps) {
           this.syncMap(map, { reason: "tick" });
         }
+        // The time may have been paused, resumed or given another scale while the hook ran
+        this.refreshEnvironmentTimer();
       }
     }
   }
