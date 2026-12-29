@@ -96,6 +96,7 @@ const DEFAULT_INTERACTION_RANGE = 16;
 const INTERACTION_SIDE_PADDING = 4;
 const DEFAULT_MAX_FIXED_STEPS_PER_TICK = 5;
 const DEFAULT_MAX_TICK_DELTA_MS = 250;
+const DEFAULT_CHARACTER_SPEED = 4;
 
 /**
  * The direction of a move given as a vector (a diagonal), normalized; `undefined` for a vector that is missing, not
@@ -941,6 +942,21 @@ export abstract class RpgCommonMap<T extends RpgCommonPlayer> {
     subscribeSignal(owner._throughEvent);
     subscribeSignal(owner._pushable);
     subscribeSignal(owner._mass);
+
+    this.updateCharacterMaxVelocity(entity, owner);
+    const speedSubscription = owner._speed?.observable?.subscribe(() => this.updateCharacterMaxVelocity(entity, owner));
+    if (speedSubscription) subscriptions.push(speedSubscription);
+  }
+
+  /**
+   * The highest velocity of a character follows its speed. The client and the server create the body at different times: with
+   * the speed it had then, one of them would hold back a character that became faster, and the player would jump back.
+   *
+   * It does not go under the default speed, so that a slow character is still pushed as far by a knockback.
+   */
+  private updateCharacterMaxVelocity(entity: Entity, owner: any): void {
+    const speed = Number(owner?.speed);
+    entity.maxLinearVelocity = Math.max(DEFAULT_CHARACTER_SPEED, Number.isFinite(speed) ? speed : 0) * this.speedScalar;
   }
 
   private unbindCharacterSignalSync(entity: Entity): void {
