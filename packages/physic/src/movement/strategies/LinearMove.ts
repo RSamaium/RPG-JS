@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertDuration, assertVector } from '../validate';
 
 /**
  * Applies a constant velocity to an entity for an optional duration.
@@ -24,7 +25,10 @@ export class LinearMove implements MovementStrategy {
   constructor(
     private readonly velocity: { x: number; y: number },
     private readonly duration?: number,
-  ) {}
+  ) {
+    assertVector('LinearMove', 'velocity', velocity);
+    if (duration !== undefined) assertDuration('LinearMove', duration);
+  }
 
   update(body: MovementBody, dt: number): void {
     if (this.duration !== undefined) {

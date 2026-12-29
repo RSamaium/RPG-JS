@@ -111,6 +111,12 @@ export class MapInputProcessor {
       }
     }
 
+    // The movement owns the position: an input would be undone at each step, and its release would remove the movement
+    if (player.serverMovementActive()) {
+      this.resetPlayer(player);
+      return { player, inputs: [] };
+    }
+
     const processedInputs: RpgMovementInput[] = [];
     const defaultControls: Required<Controls> = {
       maxTimeDelta: 1000, // 1 second max between inputs
@@ -284,6 +290,11 @@ export class MapInputProcessor {
       };
     }
     this.pendingAckFrames.clear();
+  }
+
+  /** End the server movements that finished during this step (see `RpgPlayer.serverMovementActive`). */
+  refreshServerMovements(): void {
+    for (const player of this.host.getPlayers()) (player as any).refreshServerMovement?.();
   }
 
   async processPendingInputsForTick(): Promise<void> {

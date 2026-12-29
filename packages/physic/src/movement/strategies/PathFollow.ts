@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertFiniteNumber } from '../validate';
 
 /**
  * Makes an entity follow a list of waypoints at a constant speed.
@@ -36,6 +37,7 @@ export class PathFollow implements MovementStrategy {
     private readonly pauseAtWaypoints = 0,
     private readonly tolerance = 0.1,
   ) {
+    assertFiniteNumber('PathFollow', 'speed', speed);
     if (waypoints.length === 0) {
       this.finished = true;
     }

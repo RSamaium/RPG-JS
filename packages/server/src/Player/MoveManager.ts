@@ -535,13 +535,13 @@ export const Move = new MoveList();
  * class MyPlayer extends WithMoveManager(RpgCommonPlayer) {
  *   onInput(direction: { x: number, y: number }) {
  *     // Apply dash movement on input
- *     this.dash(direction, 8, 200);
+ *     this.dash(direction, 200, 200);
  *   }
  * 
  *   onIceTerrain() {
  *     // Switch to ice physics
  *     this.clearMovements();
- *     this.applyIceMovement({ x: 1, y: 0 }, 4);
+ *     this.applyIceMovement({ x: 1, y: 0 }, 50);
  *   }
  * 
  *   createPatrol() {
@@ -551,7 +551,7 @@ export const Move = new MoveList();
  *       { x: 300, y: 100 },
  *       { x: 300, y: 300 }
  *     ];
- *     this.followPath(waypoints, 2, true);
+ *     this.followPath(waypoints, 50, true);
  *   }
  * }
  * ```
@@ -1245,7 +1245,7 @@ class RouteMovementStrategy implements MovementStrategy {
  * 
  * const player = new MyPlayer();
  * player.moveTo({ x: 100, y: 100 });
- * player.dash({ x: 1, y: 0 }, 8, 200);
+ * player.dash({ x: 1, y: 0 }, 200, 200);
  * ```
  */
 export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
@@ -1323,21 +1323,28 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * Returns a Promise that resolves when the movement completes (when `isFinished()` returns true).
      * If the strategy doesn't implement `isFinished()`, the Promise resolves immediately.
      * 
+     * Strategies take pixels per second and **seconds**. The speed of a character is limited to
+     * 50 times its `speed` (at least 200 pixels per second).
+     * 
+     * On a player, the movement owns the position until it finishes or is removed: the client follows
+     * the server and the directions the player presses are ignored. Remove a movement without duration
+     * with `removeMovement()` or `clearMovements()`.
+     * 
      * @param strategy - The movement strategy to add
      * @param options - Optional callbacks for start and completion events
      * @returns Promise that resolves when the movement completes
      * 
      * @example
      * ```ts
-     * // Fire and forget
-     * player.addMovement(new LinearMove({ x: 1, y: 0 }, 200));
+     * // Fire and forget: 100 pixels per second to the right, for 0.5 second
+     * player.addMovement(new LinearMove({ x: 100, y: 0 }, 0.5));
      * 
-     * // Wait for completion
-     * await player.addMovement(new Dash(10, { x: 1, y: 0 }, 200));
+     * // Wait for completion: 200 pixels per second for 0.2 second
+     * await player.addMovement(new Dash(200, { x: 1, y: 0 }, 0.2));
      * console.log('Dash completed!');
      * 
      * // With callbacks
-     * await player.addMovement(new Knockback({ x: -1, y: 0 }, 5, 300), {
+     * await player.addMovement(new Knockback({ x: -1, y: 0 }, 200, 0.3), {
      *   onStart: () => console.log('Knockback started'),
      *   onComplete: () => console.log('Knockback completed')
      * });
@@ -1354,8 +1361,37 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
 
       return runMovementOperation(
         Promise.resolve(),
-        () => map.moveManager.add(playerId, strategy, options)
+        () => {
+          const finished = map.moveManager.add(playerId, strategy, options);
+          this.startServerMovement(strategy);
+          return finished;
+        }
       );
+    }
+
+    /** Movements of `addMovement()` that may still run: the ones of the inputs (a dash of the client) are not in it. */
+    private _serverMovements: MovementStrategy[] = [];
+
+    /** Tell the client of a player to follow the server: it would predict its own moves, and be put back. */
+    private startServerMovement(strategy: MovementStrategy): void {
+      if ((this as any).isEvent?.()) return;
+      this._serverMovements.push(strategy);
+      if (this.serverMovementActive()) return;
+      // The acknowledged position is from before the movement: the client would come back to it
+      (this as any)._lastFramePositions = null;
+      (this as any).pendingInputs = [];
+      this.serverMovementActive.set(true);
+    }
+
+    // End the phase of `serverMovementActive` when its movements are finished or removed. Called by the map after each
+    // physics step: the last position leaves in the same packet as the end of the phase.
+    refreshServerMovement(): void {
+      if (!this.serverMovementActive()) return;
+      const active = this.getActiveMovements();
+      this._serverMovements = this._serverMovements.filter(strategy => active.includes(strategy));
+      if (this._serverMovements.length > 0) return;
+      (this as any)._lastFramePositions = null;
+      this.serverMovementActive.set(false);
     }
 
     removeMovement(strategy: MovementStrategy): boolean {
@@ -1513,12 +1549,11 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * 
      * Creates a burst of velocity for a fixed duration. The total speed is calculated
    * by adding the player's base speed (`this.speed`) to the additional dash speed.
-     * This ensures faster players also dash faster proportionally.
-     * 
-     * With default speed=4 and additionalSpeed=4: total = 8 (same as original default)
+     * Speeds are in pixels per second. The total is limited to 50 times the `speed` of the player
+     * (at least 200 pixels per second).
      * 
      * @param direction - Normalized direction vector `{ x, y }` for the dash
-     * @param additionalSpeed - Extra speed added on top of base speed (default: 4)
+     * @param additionalSpeed - Pixels per second added to `speed` (default: 200)
      * @param duration - Duration in milliseconds (default: 200)
      * @param options - Optional callbacks for movement events
      * @returns Promise that resolves when the dash completes
@@ -1529,16 +1564,15 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * await player.dash({ x: 1, y: 0 });
      * 
      * // Powerful dash with callbacks
-     * await player.dash({ x: 0, y: -1 }, 12, 300, {
+     * await player.dash({ x: 0, y: -1 }, 200, 300, {
      *   onStart: () => console.log('Dash started!'),
      *   onComplete: () => console.log('Dash finished!')
      * });
      * ```
      */
-    dash(direction: { x: number, y: number }, additionalSpeed: number = 4, duration: number = 200, options?: MovementOptions): Promise<void> {
+    dash(direction: { x: number, y: number }, additionalSpeed: number = 200, duration: number = 200, options?: MovementOptions): Promise<void> {
       const playerSpeed = (this as any).speed;
-      // Total dash speed = base speed + additional speed
-      // With speed=4, additionalSpeed=4: gives 8 (original default value)
+      // Pixels per second, as the strategies expect
       const totalSpeed = playerSpeed + additionalSpeed;
       // Physic strategies expect seconds (dt is in seconds), while the server API exposes milliseconds
       const durationSeconds = duration / 1000;
@@ -1561,7 +1595,7 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      *   only after **all** knockbacks have finished (including cancellations).
      * 
      * @param direction - Normalized direction vector `{ x, y }` for the knockback
-     * @param force - Initial knockback force (default: 5)
+     * @param force - Initial speed in pixels per second (default: 200). It is limited to 50 times the `speed` of the character (at least 200)
      * @param duration - Duration in milliseconds (default: 300)
      * @param options - Optional callbacks for movement events
      * @returns Promise that resolves when the knockback completes or is cancelled
@@ -1569,17 +1603,17 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * @example
      * ```ts
      * // Simple knockback (await is optional)
-     * await player.knockback({ x: 1, y: 0 }, 5, 300);
+     * await player.knockback({ x: 1, y: 0 }, 200, 300);
      *
      * // Overlapping knockbacks: flags are restored only after the last one ends
-     * player.knockback({ x: -1, y: 0 }, 5, 300);
-     * player.knockback({ x: 0, y: 1 }, 3, 200);
+     * player.knockback({ x: -1, y: 0 }, 200, 300);
+     * player.knockback({ x: 0, y: 1 }, 100, 200);
      *
      * // Cancellation (e.g. map change) will still restore fixed flags
      * // even if the underlying movement strategy promise is never resolved.
      * ```
      */
-    async knockback(direction: { x: number, y: number }, force: number = 5, duration: number = 300, options?: MovementOptions): Promise<void> {
+    async knockback(direction: { x: number, y: number }, force: number = 200, duration: number = 300, options?: MovementOptions): Promise<void> {
       const durationSeconds = duration / 1000;
       const selfAny = this as any;
       const lockKey = '__rpg_knockback_lock__';
@@ -1717,10 +1751,10 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * from the player's base speed. The `speedMultiplier` allows adjusting
      * the travel speed relative to the player's normal movement speed.
      * 
-     * With default speed=4 and multiplier=0.5: speed = 2 (same as original default)
+     * The result is in pixels per second: with the default speed (4), 50 gives 200, the speed of a walk.
      * 
      * @param waypoints - Array of `{ x, y }` positions to follow in order
-     * @param speedMultiplier - Multiplier applied to base speed (default: 0.5)
+     * @param speedMultiplier - Pixels per second for each point of `speed` (default: 50, the speed of a walk)
      * @param loop - Whether to loop back to start after reaching the end (default: false)
      * 
      * @example
@@ -1731,16 +1765,15 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      *   { x: 200, y: 100 },
      *   { x: 200, y: 200 }
      * ];
-     * player.followPath(patrol, 1, true); // Loop at full speed
+     * player.followPath(patrol, 50, true); // Loop at the speed of a walk
      * 
      * // Slow walk through waypoints
-     * player.followPath(waypoints, 0.25, false);
+     * player.followPath(waypoints, 15, false);
      * ```
      */
-    followPath(waypoints: Array<{ x: number, y: number }>, speedMultiplier: number = 0.5, loop: boolean = false): void {
+    followPath(waypoints: Array<{ x: number, y: number }>, speedMultiplier: number = 50, loop: boolean = false): void {
       const playerSpeed = (this as any).speed;
-      // Path follow speed = player base speed * multiplier
-      // With speed=4, multiplier=0.5: gives 2 (original default value)
+      // Pixels per second: 50 is the factor of a walk
       const speed = playerSpeed * speedMultiplier;
       this.addMovement(new PathFollow(waypoints, speed, loop));
     }
@@ -1753,18 +1786,18 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * 
      * @param direction - Primary oscillation axis (normalized direction vector)
      * @param amplitude - Maximum distance from center in pixels (default: 50)
-     * @param period - Time for a complete cycle in milliseconds (default: 2000)
+     * @param period - Time for a complete cycle in seconds (default: 2)
      * 
      * @example
      * ```ts
      * // Horizontal oscillation
-     * player.oscillate({ x: 1, y: 0 }, 100, 3000);
+     * player.oscillate({ x: 1, y: 0 }, 50, 3);
      * 
      * // Diagonal bobbing motion
-     * player.oscillate({ x: 1, y: 1 }, 30, 1000);
+     * player.oscillate({ x: 1, y: 1 }, 20, 1);
      * ```
      */
-    oscillate(direction: { x: number, y: number }, amplitude: number = 50, period: number = 2000): void {
+    oscillate(direction: { x: number, y: number }, amplitude: number = 50, period: number = 2): void {
       this.addMovement(new Oscillate(direction, amplitude, period));
     }
 
@@ -1775,24 +1808,24 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * and has difficulty stopping. The maximum speed is based on the player's
      * base speed multiplied by a speed factor.
      * 
-     * With default speed=4 and factor=1: maxSpeed = 4 (same as original default)
+     * The result is in pixels per second: with the default speed (4), 50 gives 200, the speed of a walk.
+     * The slide has no end: stop it with `clearMovements()`.
      * 
      * @param direction - Target movement direction `{ x, y }`
-     * @param speedFactor - Factor multiplied with base speed for max speed (default: 1.0)
+     * @param speedFactor - Pixels per second for each point of `speed` (default: 50)
      * 
      * @example
      * ```ts
      * // Normal ice physics
      * player.applyIceMovement({ x: 1, y: 0 });
      * 
-     * // Fast ice sliding
-     * player.applyIceMovement({ x: 0, y: 1 }, 1.5);
+     * // Slower slide
+     * player.applyIceMovement({ x: 0, y: 1 }, 30);
      * ```
      */
-    applyIceMovement(direction: { x: number, y: number }, speedFactor: number = 1): void {
+    applyIceMovement(direction: { x: number, y: number }, speedFactor: number = 50): void {
       const playerSpeed = (this as any).speed;
-      // Max ice speed = player base speed * factor
-      // With speed=4, factor=1: gives 4 (original default value)
+      // Pixels per second: 50 is the factor of a walk
       const maxSpeed = playerSpeed * speedFactor;
       this.addMovement(new IceMovement(direction, maxSpeed));
     }
@@ -2090,7 +2123,7 @@ export interface IMoveManager {
    * Returns a Promise that resolves when the dash completes.
    * 
    * @param direction - Normalized direction vector
-   * @param additionalSpeed - Extra speed added on top of base speed (default: 4)
+   * @param additionalSpeed - Pixels per second added to `speed` (default: 200)
    * @param duration - Duration in milliseconds (default: 200)
    * @param options - Optional callbacks for movement lifecycle events
    * @returns Promise that resolves when the dash completes
@@ -2100,11 +2133,10 @@ export interface IMoveManager {
   /**
    * Apply knockback effect in the specified direction
    * 
-   * The force is scaled by the player's base speed for consistent behavior.
    * Returns a Promise that resolves when the knockback completes.
    * 
    * @param direction - Normalized direction vector
-   * @param force - Force multiplier applied to base speed (default: 5)
+   * @param force - Initial speed in pixels per second (default: 200)
    * @param duration - Duration in milliseconds (default: 300)
    * @param options - Optional callbacks for movement lifecycle events
    * @returns Promise that resolves when the knockback completes
@@ -2117,7 +2149,7 @@ export interface IMoveManager {
    * Speed is calculated from the player's base speed multiplied by the speedMultiplier.
    * 
    * @param waypoints - Array of x,y positions to follow
-   * @param speedMultiplier - Multiplier applied to base speed (default: 0.5)
+   * @param speedMultiplier - Pixels per second for each point of `speed` (default: 50)
    * @param loop - Whether to loop back to start (default: false)
    */
   followPath(waypoints: Array<{ x: number, y: number }>, speedMultiplier?: number, loop?: boolean): void;
@@ -2127,7 +2159,7 @@ export interface IMoveManager {
    * 
    * @param direction - Primary oscillation axis (normalized)
    * @param amplitude - Maximum distance from center (default: 50)
-   * @param period - Time for complete cycle in ms (default: 2000)
+   * @param period - Time for a complete cycle in seconds (default: 2)
    */
   oscillate(direction: { x: number, y: number }, amplitude?: number, period?: number): void;
 
@@ -2137,7 +2169,7 @@ export interface IMoveManager {
    * Max speed is calculated from the player's base speed multiplied by the speedFactor.
    * 
    * @param direction - Target movement direction
-   * @param speedFactor - Factor multiplied with base speed for max speed (default: 1.0)
+   * @param speedFactor - Pixels per second for each point of `speed` (default: 50)
    */
   applyIceMovement(direction: { x: number, y: number }, speedFactor?: number): void;
 

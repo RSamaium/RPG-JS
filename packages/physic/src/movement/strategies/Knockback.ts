@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertDuration, assertFiniteNumber, assertVector } from '../validate';
 
 /**
  * Simulates an impulse that pushes an entity away and gradually decays.
@@ -27,6 +28,9 @@ export class Knockback implements MovementStrategy {
     private readonly duration: number,
     private readonly decayFactor = 0.35,
   ) {
+    assertVector('Knockback', 'direction', direction);
+    assertFiniteNumber('Knockback', 'initialSpeed', initialSpeed);
+    assertDuration('Knockback', duration);
     const magnitude = Math.hypot(direction.x, direction.y);
     this.direction = magnitude > 0
       ? { x: direction.x / magnitude, y: direction.y / magnitude }

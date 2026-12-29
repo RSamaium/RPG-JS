@@ -782,10 +782,19 @@ export class RpgClientEngine<T = any> {
     const currentPlayer = this.sceneMap?.getCurrentPlayer?.();
     const patch = myId ? payload.players?.[myId] : undefined;
     // Include the final recoil packet: stale input must not override its landing position.
-    if (patch?.knockbackActive === true || currentPlayer?.knockbackActive?.()) {
+    const serverMoves = patch?.serverMovementActive === true || currentPlayer?.serverMovementActive?.();
+    if (serverMoves || patch?.knockbackActive === true || currentPlayer?.knockbackActive?.()) {
       this.interruptCurrentPlayerMovement(currentPlayer);
       // Set the phase before coordinates so the first recoil update is smoothed too.
       if (patch?.knockbackActive === true) currentPlayer?.knockbackActive?.set(true);
+      if (patch?.serverMovementActive === true) currentPlayer?.serverMovementActive?.set(true);
+      if (myId && serverMoves && patch) {
+        // The patch only has the coordinates that changed: on the other axis, the player would stay where it was predicted
+        const next = { ...patch, x: patch.x ?? ack?.x, y: patch.y ?? ack?.y };
+        for (const axis of ['x', 'y'] as const) if (next[axis] === undefined) delete next[axis];
+        delete next._frames;
+        payload.players = { ...payload.players, [myId]: next };
+      }
       return { payload, serverDrivenMovement: true };
     }
     // The destination room's first position is a teleport, not a prediction drift: apply it right away.
@@ -2239,7 +2248,7 @@ export class RpgClientEngine<T = any> {
     if (this.stopProcessingInput) return;
 
     const currentPlayer = this.sceneMap.getCurrentPlayer() as any;
-    if (currentPlayer?.knockbackActive?.()) {
+    if (currentPlayer?.knockbackActive?.() || currentPlayer?.serverMovementActive?.()) {
       this.interruptCurrentPlayerMovement(currentPlayer);
       return;
     }

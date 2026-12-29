@@ -121,6 +121,43 @@ describe('authoritative recoil', () => {
   });
 });
 
+// Issue #590
+describe('movement added by the server', () => {
+  const setup = (active: boolean) => {
+    const engine = Object.create(RpgClientEngine.prototype) as any;
+    const player = { serverMovementActive: Object.assign(() => active, { set: vi.fn() }), canMove: true };
+    const interrupt = vi.fn();
+    Object.assign(engine, {
+      playerIdSignal: () => 'local', sceneMap: { getCurrentPlayer: () => player },
+      predictionEnabled: true, prediction: {}, interruptCurrentPlayerMovement: interrupt,
+    });
+    return { engine, player, interrupt };
+  };
+
+  it('does not predict or send the held movement', async () => {
+    const { engine, player, interrupt } = setup(true);
+    await engine.processInput({ input: Direction.Left });
+    expect(interrupt).toHaveBeenCalledWith(player);
+  });
+
+  it.each([[false, true], [true, true], [true, false]])('follows the server from the first packet to the last (was=%s, is=%s)', (was, is) => {
+    const { engine, player, interrupt } = setup(was);
+    const packet = { players: { local: { x: 42, y: 17, serverMovementActive: is, _frames: [{ x: 1, y: 0 }] } } };
+    const result = engine.prepareSyncPayload(packet, { frame: 12, x: 1, y: 1 });
+    expect(result.serverDrivenMovement).toBe(true);
+    expect(result.localPredictionSnapshot).toBeUndefined();
+    expect(result.payload.players.local).toEqual({ x: 42, y: 17, serverMovementActive: is });
+    expect(packet.players.local._frames).toHaveLength(1);
+    expect(interrupt).toHaveBeenCalledWith(player);
+  });
+
+  it('takes the coordinate that did not change from the acknowledgement', () => {
+    const { engine } = setup(true);
+    const { payload } = engine.prepareSyncPayload({ players: { local: { y: 17 } } }, { frame: 0, x: 30, y: 17 });
+    expect(payload.players.local).toEqual({ x: 30, y: 17 });
+  });
+});
+
 it('discards buffered recoil trajectories for observers without mutating the received packet', () => {
   const engine = Object.create(RpgClientEngine.prototype) as any;
   const remote = { knockbackActive: Object.assign(() => true, { set: vi.fn() }), frames: [{ x: 0, y: 0 }] };

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createServer as createHttpServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { WebSocket as NodeWebSocket, WebSocketServer } from "ws";
-import { createModule, defineModule, Direction, getMapChunkKey, type MapStreamDefinition } from "@rpgjs/common";
+import { createModule, defineModule, Direction, getMapChunkKey, LinearMove, type MapStreamDefinition } from "@rpgjs/common";
 import {
   clearInject as clearServerInject,
   createServer,
@@ -224,6 +224,50 @@ describe("MMORPG end-to-end", () => {
     expect(reconcile).not.toHaveBeenCalled();
     expect(player.getCurrentMap()!.getBody(player.id)!.maxLinearVelocity)
       .toBe(engine.scene.getBody(currentPlayer.id).maxLinearVelocity);
+  });
+
+  // Issue #590: the client predicted the walk of a player that the server was pushing
+  test("a player pushed while it walks is at the same place on the client and on the server", async () => {
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [{ id: "map1" }],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    }) as RpgServer);
+
+    const engine: any = await startClient(server.host);
+    const currentPlayer: any = await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
+    const player = await waitFor(() => joinedPlayer("map-map1"), "the server player");
+    const walk = async (ms: number, eachStep?: () => void) => {
+      const startedAt = Date.now();
+      while (Date.now() - startedAt < ms) {
+        void engine.processInput({ input: Direction.Right });
+        await new Promise((resolve) => setTimeout(resolve, 16));
+        eachStep?.();
+      }
+    };
+
+    await walk(300);
+    const y = player.y();
+    void player.addMovement(new LinearMove({ x: 0, y: 150 }, 0.8));
+    await waitFor(() => currentPlayer.serverMovementActive(), "the movement on the client");
+    let gap = 0;
+    await walk(300, () => {
+      gap = Math.max(gap, Math.hypot(currentPlayer.x() - player.x(), currentPlayer.y() - player.y()));
+    });
+    // The key is released: the push goes on until its end
+    await waitFor(() => !currentPlayer.serverMovementActive(), "the end of the movement on the client");
+
+    expect(gap).toBeLessThan(8);
+    expect(player.y() - y).toBeGreaterThan(90);
+    await waitFor(() => Math.abs(currentPlayer.y() - player.y()) < 2, "the same place at the end");
+
+    // The player takes back the control
+    const x = player.x();
+    await walk(300);
+    expect(player.x()).toBeGreaterThan(x + 20);
   });
 
   test("synchronizes the items, skills and states given in onConnected, then removed and added", async () => {
