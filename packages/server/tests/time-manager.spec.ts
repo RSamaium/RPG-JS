@@ -682,3 +682,46 @@ test("a new minute sends the time to the clients, not the whole map again", asyn
   expect(map.applySyncToClient).not.toHaveBeenCalled();
   expect(map.$applySync).not.toHaveBeenCalled();
 });
+
+test("the hooks go on when the time is resumed while a hook runs, with a single timer", async () => {
+  vi.useFakeTimers();
+  const onTimeChange = vi.fn();
+  const time = new TimeManager();
+  time.configure({ start: "0001-01-01 08:00", scale: 1, hooks: { onTimeChange } });
+  const map = createRuntimeMap("map1");
+  time.registerMap(map as any);
+  await flushEnvironment();
+
+  time.pause();
+  await flushEnvironment();
+  expect(vi.getTimerCount()).toBe(0);
+  time.set({ hour: 20 }); // runs onTimeChange
+  time.resume(); // before it is done
+  await flushEnvironment();
+
+  expect(vi.getTimerCount()).toBe(1);
+  onTimeChange.mockClear();
+  map.$broadcast.mockClear();
+  await vi.advanceTimersByTimeAsync(180_000);
+  // One per minute of the game, not one per tick of the timer
+  expect(onTimeChange).toHaveBeenCalledTimes(3);
+  expect(map.$broadcast).toHaveBeenCalledTimes(3);
+});
+
+test("the timer stops when the time is paused while a hook runs", async () => {
+  vi.useFakeTimers();
+  const time = new TimeManager();
+  const onTimeChange = async () => {
+    await Promise.resolve();
+    time.pause();
+  };
+  time.configure({ start: "0001-01-01 08:00", scale: 1, hooks: { onTimeChange } });
+  time.registerMap(createRuntimeMap("map1") as any);
+  await flushEnvironment();
+  expect(vi.getTimerCount()).toBe(1);
+
+  time.set({ hour: 20 });
+  await flushEnvironment();
+
+  expect(vi.getTimerCount()).toBe(0);
+});
