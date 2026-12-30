@@ -266,8 +266,8 @@ It depends on the map loader:
 | Loader | Loaded in advance |
 |---|---|
 | Studio, standalone | Yes. |
-| Studio, MMORPG | No: the client never reads a map it is not on. |
-| Tiled | Not yet. |
+| Tiled, standalone | Yes: the TMX and TSX files and the pictures of the tilesets. |
+| Studio and Tiled, MMORPG | No: the client never reads a map it is not on. |
 | `provideLoadMap()` | Yes, when you give it a `preload` function. See [provideLoadMap](/advanced/provide-load-map#load-a-map-in-advance). |
 
 The files are kept by the HTTP cache of the browser, so the server of the pictures must allow it (`Cache-Control`).

@@ -247,6 +247,21 @@ Place events in Tiled using point objects:
 }
 ```
 
+### Transitions and Maps Loaded in Advance
+
+In standalone mode, the client can download the next Tiled map (its TMX and TSX files, and the pictures of its tilesets) while the player walks. Tell where an exit leads with `leadsTo`, in the code of the event placed on the Tiled object:
+
+```ts
+@EventData({ name: "cave-door", leadsTo: "cave" })
+export class CaveDoor extends RpgEvent {
+  onPlayerTouch(player: RpgPlayer) {
+    player.changeMap("cave", "entrance");
+  }
+}
+```
+
+In MMORPG mode nothing is loaded in advance, because the TMX and TSX files stay on the server. In both modes, a transition waits until the tilesets are ready. See [Transitions and loading](/guide/scene-transitions).
+
 ### Map API Compatibility
 
 When the server loads a Tiled map, `@rpgjs/tiledmap` attaches the CanvasEngine Tiled instance to `map.tiled` and exposes v4-compatible helpers on the map:
