@@ -120,7 +120,7 @@ export function hideGuisDuringBattle(battleGui: string, options: BattleScreenOpt
     else if (shown) return restore();
     const ids =
       options.hideGuis ??
-      Object.keys(gui.getAll()).filter((id) => id !== battleGui && !options.keepGuis?.includes(id) && !MODAL_GUIS.includes(id));
+      Object.keys(gui.getAll()).filter((id) => id !== battleGui && id !== "rpg-scene-transition" && !options.keepGuis?.includes(id) && !MODAL_GUIS.includes(id));
     for (const id of ids) {
       if (!gui.isDisplaying(id)) continue;
       const instance = gui.get(id)!;

@@ -400,6 +400,21 @@ export class RpgGui {
     });
   }
 
+  /** Opacity of the GUIs while a transition covers the screen: they stay open, and keep their state. */
+  transitionAlpha = signal(1);
+  private guisKeptByTransition = signal<readonly string[]>([]);
+
+  /** Called by the engine at the start of a transition: these GUIs stay visible. */
+  keepDuringTransition(ids: readonly string[]): void {
+    this.guisKeptByTransition.set(ids);
+  }
+
+  /** Opacity of a GUI, from 0 to 1. Read it in an effect to follow the transition. */
+  alphaOf(guiId: string): number {
+    const alpha = this.transitionAlpha();
+    return this.guisKeptByTransition().includes(guiId) ? 1 : alpha;
+  }
+
   /**
    * Set the VueGui instance reference for Vue component management
    * This is called by VueGui when it's initialized

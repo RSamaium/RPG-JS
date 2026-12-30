@@ -1,11 +1,12 @@
 import { describe, expectTypeOf, test } from "vitest";
 import { Container, h } from "canvasengine";
-import type { RpgContext, RpgProvider } from "@rpgjs/common";
+import type { RpgContext, RpgProvider, RpgTransitionOption } from "@rpgjs/common";
 import {
   provideMmorpg,
   startGame,
   type GuiRegistration,
   type GuiRenderer,
+  provideClientGlobalConfig,
   provideClientScenes,
   type RpgClientRoomSceneProps,
   type RpgClientSceneDefinition,
@@ -95,5 +96,28 @@ describe("client public API types", () => {
     expectTypeOf<{ events: ["guard"] }>().toMatchTypeOf<HideMapObjectsOptions>();
     // `'others'` only makes sense for players
     expectTypeOf<{ events: "others" }>().not.toMatchTypeOf<HideMapObjectsOptions>();
+  });
+
+  test("transitions suggest the built-in effects and accept the ids of a module", () => {
+    expectTypeOf<RpgClientEngine["startTransition"]>().parameter(0).toEqualTypeOf<RpgTransitionOption>();
+    expectTypeOf<RpgClientEngine["startTransition"]>().returns.toEqualTypeOf<Promise<void>>();
+    provideClientGlobalConfig({ transition: "iris", myOwnOption: 1 });
+    provideClientGlobalConfig({ transition: { id: "my-effect", duration: 300 } });
+    // @ts-expect-error a transition is an id or an object with an id
+    provideClientGlobalConfig({ transition: { duration: 300 } });
+    // @ts-expect-error the duration is a number of milliseconds
+    provideClientGlobalConfig({ transition: { id: "iris", duration: "300" } });
+    provideClientGlobalConfig({ transition: { id: "iris", keepGuis: ["chat"] } });
+  });
+
+  test("the preload strategy is typed", () => {
+    provideClientGlobalConfig({ preload: "all" });
+    provideClientGlobalConfig({ preload: ({ map, distance, network }) => {
+      expectTypeOf(map.id).toEqualTypeOf<string>();
+      expectTypeOf(network.mbps).toEqualTypeOf<number | undefined>();
+      return distance < 300;
+    } });
+    // @ts-expect-error not a strategy
+    provideClientGlobalConfig({ preload: "always" });
   });
 });

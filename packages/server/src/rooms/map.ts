@@ -9,6 +9,8 @@ import {
   RpgCommonMap,
   Control,
   Direction,
+  MAP_EXITS_EVENT,
+  type RpgMapExit,
   RpgCommonPlayer,
   RpgShape,
   findModules,
@@ -386,6 +388,36 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
       text: async () => JSON.stringify(storedMap),
     } as unknown as Request);
     await this.restoreWorldMapsRuntime();
+  }
+
+  /** The places that lead to another map, for the client to load it in advance. */
+  private exitsFor(player: RpgPlayer): RpgMapExit[] {
+    const exits: RpgMapExit[] = [];
+    for (const event of [...Object.values(this.events()) as RpgEvent[], ...this._suspendedEvents.values()]) {
+      if (!event?.leadsTo || !this.isEventVisibleForPlayer(event, player)) continue;
+      const { w, h } = event.hitbox();
+      exits.push({ mapId: event.leadsTo, x: event.x(), y: event.y(), width: w, height: h });
+    }
+    const world = this.getInWorldMaps();
+    if (!world) return exits;
+    const { worldX, worldY, widthPx, heightPx } = this;
+    for (const side of [Direction.Up, Direction.Down, Direction.Left, Direction.Right]) {
+      for (const next of world.getAdjacentMaps(this as any, side)) {
+        const vertical = side === Direction.Up || side === Direction.Down;
+        const x = Math.max(0, next.worldX - worldX);
+        const y = Math.max(0, next.worldY - worldY);
+        exits.push(vertical
+          ? { mapId: next.id, x, y: side === Direction.Up ? 0 : heightPx, width: Math.min(widthPx, next.worldX + next.widthPx - worldX) - x, height: 0 }
+          : { mapId: next.id, x: side === Direction.Left ? 0 : widthPx, y, width: 0, height: Math.min(heightPx, next.worldY + next.heightPx - worldY) - y });
+      }
+    }
+    return exits;
+  }
+
+  /** A door appears or goes while players are on the map. */
+  private updateExits(event: RpgEvent | undefined): void {
+    if (!event?.leadsTo) return;
+    for (const player of this.getPlayers()) player.emit(MAP_EXITS_EVENT, this.exitsFor(player));
   }
 
   private async restoreWorldMapsRuntime(): Promise<void> {
@@ -1071,6 +1103,8 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
             this.sounds.forEach(sound => player.playSound(sound, { loop: true }));
             player.emit("weatherState", this.getWeather());
             player.emit("lightingState", this.getLighting());
+            const exits = this.exitsFor(player);
+            if (exits.length) player.emit(MAP_EXITS_EVENT, exits);
 
             // Execute global map hooks (from RpgServer.map)
             await lastValueFrom(this.hooks.callHooks("server-map-onJoin", player, this));
@@ -2277,6 +2311,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
       eventInstance = new DynamicEvent();
       if ((event as any).name) eventInstance.name = (event as any).name;
       eventInstance.tags = eventTags((event as any).tags);
+      if (typeof (event as any).leadsTo === "string") eventInstance.leadsTo = (event as any).leadsTo;
     }
 
     eventInstance.id = id;
@@ -2314,6 +2349,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
     }
 
     this.setEventRuntimeMetadata(id, effectiveMode, scenarioOwnerId);
+    this.updateExits(eventInstance);
     return id;
   }
 
@@ -2502,6 +2538,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
     if (this.events()[eventId]) {
       delete this.events()[eventId]
     }
+    this.updateExits(event);
   }
 
   /**

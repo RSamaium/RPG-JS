@@ -723,6 +723,12 @@ Studio runtime then enables immediate startup automatically. Explicit
 - `debugCollisions`: display Studio collision debug overlays. This is a shortcut for the built-in Studio debug plugin.
 - `studioPlugins`: attach Studio client-side map renderer plugins. See [Create a Studio plugin](/studio/plugins).
 
+### Loading screen and next maps
+
+The loading screen shows the [loading bar](/guide/scene-transitions#the-loading-bar), which `provideClientGlobalConfig({ loading })` replaces. With a `transition`, the effect takes its place.
+
+In standalone mode, the pictures of the next map are loaded in advance, according to `preload`. An event of a Studio map announces its destination with a `leadsTo` field that holds the id of the map. In MMORPG mode nothing is loaded in advance. See [Transitions and loading](/guide/scene-transitions#load-the-next-map-in-advance).
+
 ### Terrain loading
 
 The terrain of a Studio map is painted chunk by chunk in web workers:

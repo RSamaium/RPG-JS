@@ -123,6 +123,12 @@ export type EventDefinition = EventHooks & {
    * event by its tags rather than by its name, e.g. a plugin that rewards helping any event tagged `help`.
    */
   tags?: readonly string[];
+  /**
+   * Id of the map this event leads to (a door, a stairway, a teleporter). It moves nobody: the event still calls
+   * `player.changeMap()`. The client may load that map in advance when the player comes near, so it knows where
+   * this event is.
+   */
+  leadsTo?: string;
   /** Shared or scenario event mode */
   mode?: EventMode | "shared" | "scenario";
   /** Whether players can physically push this event. `false` by default. */

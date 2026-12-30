@@ -1,3 +1,5 @@
+import { battleTransition } from "./battle-transition";
+import type { RpgTransitionOption } from "@rpgjs/common";
 import type { BattleHookArgs } from "@rpgjs/battle-kit/pure";
 import type { TurnBattleClientHooks } from "./index";
 import {
@@ -10,6 +12,7 @@ import {
   type Beat,
   type BattlePacket,
   type BattleResult,
+  type BattleTransition,
   type BattleView,
   type Combatant,
   type Command,
@@ -70,6 +73,8 @@ export interface SessionHost {
   hideOtherGuis(): () => void;
   /** Battle music (engine.music.enter / leave); returns a restore function. */
   music(bgm: string | undefined): () => void;
+  /** Change the screen behind a transition (`engine.startTransition`): `change` runs once it is covered. */
+  transitionTo(transition: RpgTransitionOption, change: () => void | Promise<void>): Promise<void>;
   /** Client hooks `turnBattle.<name>` (option, then game modules). */
   callHooks<K extends keyof TurnBattleClientHooks & string>(name: K, ...args: BattleHookArgs<TurnBattleClientHooks, K>): Promise<unknown[]>;
 }
@@ -82,6 +87,8 @@ export interface SessionOptions {
   /** Builds the background of a troop that `backdrops` does not hold (for instance an image of the project). */
   resolveBackdrop?: (id: string) => Backdrop | undefined | Promise<Backdrop | undefined>;
   fx?: Record<string, FxFn>;
+  /** How the screen goes from the map to the battle, and back. */
+  transition?: BattleTransition;
 }
 
 interface Targeting {
@@ -181,8 +188,12 @@ function open(packet: BattlePacket) {
   banner.set(null);
   cutin.set(null);
   order.set([]);
-  phase.set("loading");
-  fadeEntering(1, 350);
+  const enter = battleTransition(display, options, "enter");
+  // The HUD is HTML, above the canvas: with a transition it waits for the screen to be covered.
+  if (!enter) {
+    phase.set("loading");
+    fadeEntering(1, 350);
+  }
   viewer.set(packet.viewer ?? "");
   players.set(packet.players ?? {});
   spectating.set(!!packet.spectator);
@@ -194,7 +205,7 @@ function open(packet: BattlePacket) {
   // Summonable creatures are loaded up front: they appear mid-battle.
   const summons = Object.values(display.catalog.summons ?? {}).map((s) => s.battler);
   const ids = [...new Set([...display.combatants.map((c) => c.battler), ...summons])];
-  const ready = Promise.all(
+  const loaded = Promise.all(
     ids.map(async (id) => {
       const info = await battler(id).catch((error) => {
         // A summon without spritesheet only fails when it is summoned.
@@ -205,13 +216,20 @@ function open(packet: BattlePacket) {
       });
       return info ? ([id, info] as const) : null;
     }),
-  ).then(async (list) => {
+  );
+  const begin = async () => {
+    const list = await loaded;
     const entries = list.filter((e): e is readonly [string, BattlerInfo] => !!e);
     const backdrop = await backdropFor(display);
     if (current?.id !== packet.battleId) return;
     scene.start(display, new Map(entries), backdrop);
+    if (enter) {
+      phase.set("loading");
+      // Already there under the cover: the intro only plays its moves.
+      scene.reveal.set(1);
+    }
     // The battle fades in on the dark map, with the flash and the burst of its intro
-    fadeEntering(0, 420);
+    else fadeEntering(0, 420);
     if (intro) director.applySnap(intro.snap);
     else {
       // Joining a running battle (spectator): no intro, show the scene and the turn order now.
@@ -219,7 +237,13 @@ function open(packet: BattlePacket) {
       order.set(chips(display, previewTimeline(display, 10)));
     }
     void host.callHooks("onStart", scene, display);
-  });
+  };
+  // Ready once the battle is there under the cover, not at the end of the reveal: the intro plays meanwhile.
+  const ready = enter
+    ? new Promise<void>((resolve, reject) => {
+        host.transitionTo(enter, () => begin().then(resolve, reject)).catch(reject);
+      })
+    : begin();
   current = {
     id: packet.battleId,
     director,
@@ -706,8 +730,12 @@ export async function close() {
   const outcome = s.latest.result as BattleResult;
   phase.set("closed");
   result.set(null);
-  await scene.clock.tween(420, (k) => scene.reveal.set(1 - k));
-  teardown();
+  const exit = battleTransition(s.latest, options, "exit");
+  if (exit) await host.transitionTo(exit, () => teardown());
+  else {
+    await scene.clock.tween(420, (k) => scene.reveal.set(1 - k));
+    teardown();
+  }
   void host.callHooks("onEnd", outcome);
   host.interact("close", {});
 }

@@ -89,6 +89,7 @@ export class VueGui {
     private vm: VueInstance
     private guiState: Record<string, GuiState>
     private tooltipState: AttachedTarget[]
+    private opacities: Record<string, number> = reactive({})
     private mountElement?: HTMLElement
     private mounted = false
     private registeredComponents = new Set<string>()
@@ -151,6 +152,8 @@ export class VueGui {
                                 ...ui.data,
                                 style: {
                                     pointerEvents: 'auto',
+                                    // A transition between two scenes fades the GUIs, without closing them.
+                                    ...(vueGui.opacities[ui.name] < 1 ? { opacity: vueGui.opacities[ui.name] } : {}),
                                 },
                             },
                         )
@@ -508,6 +511,9 @@ export class VueGui {
             scene.players.observable.subscribe(() => this.updateAttachedTargets()),
             scene.events.observable.subscribe(() => this.updateAttachedTargets()),
             this.parentGui.attachedGuiDisplayState.observable.subscribe(() => this.updateAttachedTargets()),
+            this.parentGui.transitionAlpha.observable.subscribe(() => {
+                Object.keys(this.guiState).forEach((name) => { this.opacities[name] = this.parentGui.alphaOf(name) })
+            }),
         ]
 
         this.tickSubscription = this.clientEngine.tick?.subscribe(() => this.updateAttachedTargets())

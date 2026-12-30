@@ -1631,6 +1631,10 @@ export default (_config?: unknown) => {
         if (Array.isArray(object.tags)) {
           eventObj.tags = object.tags;
         }
+        // The map a door leads to: the client may load it in advance.
+        if (typeof object.leadsTo === "string") {
+          eventObj.leadsTo = object.leadsTo;
+        }
 
         // If the event has triggers defined, add execution methods
         if (object.triggers && Array.isArray(object.triggers)) {

@@ -25,3 +25,5 @@ export * from "./emotion-bubble";
 export * from "./loot";
 export * from "./visual-effect";
 export * from "./trajectory";
+export * from "./scene-transition";
+export * from "./map-exits";

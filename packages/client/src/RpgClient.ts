@@ -749,6 +749,28 @@ export interface RpgClient {
         map: RpgSceneMapHooks
     }
 
+    /**
+     * Effects of your own between two scenes. Give the id to a `transition`: in `provideClientGlobalConfig()`, in the
+     * options of a map or a gameplay room, or in `player.changeMap()`. The engine moves the effect: the component reads
+     * `phase` and `progress` (0: the scene is visible, 1: the screen must be covered) in its `data`.
+     *
+     * ```ts
+     * import { defineModule, RpgClient } from '@rpgjs/client'
+     * import Curtain from './curtain.ce'
+     *
+     * defineModule<RpgClient>({
+     *   transitions: [{ id: 'curtain', component: Curtain }]
+     * })
+     * ```
+     *
+     * @prop {Array<{id: string, component: ComponentFunction}>} [transitions]
+     * @memberof RpgClient
+     * */
+    transitions?: {
+        id: string,
+        component: ComponentFunction
+    }[]
+
     /** 
      * Array containing the list of component animations
      * Each element defines a temporary component to display for animations like hits, effects, etc.

@@ -66,6 +66,7 @@
               "tiled/index",
               "guide/create-world",
               "guide/world-maps",
+              "guide/scene-transitions",
               "advanced/provide-load-map",
               "guide/create-shape",
               "guide/display-animations",

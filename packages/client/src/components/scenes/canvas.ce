@@ -44,6 +44,7 @@
         bottom={0}
         width={engine.width}
         height={engine.height}
+        alpha={guiAlpha(gui.name)}
       >
         @if (gui.display()) {
           <gui.component data={gui.data} dependencies={gui.dependencies} guiOpenId={gui.openId} onFinish={(data, guiOpenId) => {
@@ -70,6 +71,7 @@
   const RoomScene = engine.activeRoomSceneComponent;
   const isMapScene = computed(() => engine.activeSceneKind() === "map");
   const guiService = inject(RpgGui);
+  const guiAlpha = (name) => guiService.alphaOf(name);
   const sceneData = engine.sceneMap.data
   const lighting = engine.sceneMap.lighting
   const guiList = computed(() => {

@@ -273,3 +273,42 @@ return {
 ```
 
 **Note:** If no `id` is provided, a unique identifier will be automatically generated for each hitbox.
+
+## Show the progress
+
+The [loading bar](/guide/scene-transitions#the-loading-bar) cannot know which files your loader waits for. Count them with `sceneLoading.track()`. It returns the same promise, and a file that fails counts as done:
+
+```ts
+import { inject, provideLoadMap, RpgClientEngine } from '@rpgjs/client'
+import { Assets } from 'pixi.js'
+
+provideLoadMap(async (mapId) => {
+  const { sceneLoading } = inject(RpgClientEngine)
+  const response = await fetch(`/maps/${mapId}.json`)
+  const mapData = await response.json()
+  await Promise.all(mapData.images.map((url) => sceneLoading.track(Assets.load(url))))
+  return { id: mapId, data: mapData, component: MyMapComponent }
+})
+```
+
+A second argument gives the share of a file among the others, such as its size.
+
+## Load a map in advance
+
+Give a `preload` function to download the files of a map before the player goes there. The [strategy of the game](/guide/scene-transitions#load-the-next-map-in-advance) decides when it is called:
+
+```ts
+provideLoadMap(loadMap, {
+  async preload(mapId) {
+    const response = await fetch(`/maps/${mapId}.json`)
+    const { images } = await response.json()
+    for (const url of images) {
+      await fetch(url, { priority: 'low' }).then((image) => image.blob())
+    }
+  }
+})
+```
+
+It must only fill the cache of the browser: draw nothing and change no state. Return `undefined` instead of a promise for a map that cannot be loaded in advance. A failure is ignored, and the map loads normally when the player arrives.
+
+In MMORPG mode, a loader made with `provideClientMapStreaming()` takes the same `preload` option. Read only what the client is allowed to know.

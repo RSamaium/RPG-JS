@@ -1,7 +1,7 @@
 import { createModule } from "@rpgjs/common";
 import { defineModule, inject, RpgClientEngine, RpgGui, type RpgClient } from "@rpgjs/client";
 import { BattleClientHooks, hideGuisDuringBattle, type BattleCueSound, type BattleScreenOptions } from "@rpgjs/battle-kit";
-import { TURN_BATTLE_GUI, type Beat, type BattleResult, type BattleView } from "../core";
+import { TURN_BATTLE_GUI, type Beat, type BattleResult, type BattleTransition, type BattleView } from "../core";
 import BattleGui from "../ui/battle.ce";
 import type { FxFn } from "./fx";
 import type { ActionSteps, BeatSteps } from "./director";
@@ -91,6 +91,11 @@ export interface TurnBattleClientOptions extends BattleScreenOptions {
   backdrops?: Record<string, Backdrop>;
   /** Builds the background of a troop that `backdrops` does not hold, for instance an image of the project. */
   resolveBackdrop?: (id: string) => Backdrop | undefined | Promise<Backdrop | undefined>;
+  /**
+   * How the screen goes from the map to the battle, and back: `{ enter: { id: "shatter", duration: 900 }, exit: "fade" }`.
+   * A troop or `startTurnBattle` can choose another one for a battle. Without any, the battle fades in and out.
+   */
+  transition?: BattleTransition;
   /** Extra VFX recipes, by skill `fx` id. */
   fx?: Record<string, FxFn>;
   /**
@@ -167,6 +172,11 @@ export function provideTurnBattleClient(options: TurnBattleClientOptions = {}) {
                   if (!bgm) return () => {};
                   void engine.music.enter(bgm, { fadeInMs: 500, fadeOutMs: 400 });
                   return () => void engine.music.leave({ exitDelayMs: 0, fadeOutMs: 600 });
+                },
+                transitionTo: (transition, onCovered) => {
+                  const options = typeof transition === "string" ? { id: transition } : transition;
+                  // The battle is a GUI, but it is the scene here: it must not fade with the others.
+                  return engine.startTransition({ ...options, keepGuis: [...(options.keepGuis ?? []), TURN_BATTLE_GUI] }, { onCovered });
                 },
                 callHooks: (name, ...args) => hooks.call(name, ...args),
               },

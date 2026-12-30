@@ -39,17 +39,39 @@ export const Notifications: StoryObj = {
     '<div class="rpg-ui-toast"><h3 class="rpg-ui-toast-title">Level up</h3><p>You reached level 12.</p></div><div class="rpg-ui-notification"><span class="rpg-ui-notification-message">Inventory full</span></div></div>',
 };
 
-const splashSegments = Array.from({ length: 10 }, (_, segment) => `<i style="--segment:${segment}"></i>`).join("");
-export const StartupSplash: StoryObj = {
-  render: () => {
-    const root = document.createElement("div");
-    root.style.cssText = "position:relative;height:320px;overflow:hidden";
-    root.innerHTML = `<div class="rpg-ui-splash" role="status" aria-live="polite" style="position:absolute"><div class="rpg-ui-splash__spinner" aria-hidden="true">${splashSegments}</div><p class="rpg-ui-splash__label">Loading area…</p></div><button class="rpg-ui-btn" style="position:absolute;right:12px;bottom:12px;z-index:2147483001">Fade out</button>`;
-    const splash = root.querySelector<HTMLElement>(".rpg-ui-splash")!;
-    root.querySelector("button")!.addEventListener("click", () => {
-      splash.dataset.leaving = "true";
-      setTimeout(() => { splash.dataset.leaving = "false"; }, 1200);
-    });
-    return root;
-  },
+const splash = (content: string, progress?: number) => {
+  const root = document.createElement("div");
+  root.style.cssText = "position:relative;height:320px;overflow:hidden";
+  root.innerHTML = `<div class="rpg-ui-splash" role="status" aria-label="Loading" style="position:absolute">${content}</div><button class="rpg-ui-btn" style="position:absolute;right:12px;bottom:12px;z-index:2147483001">Fade out</button>`;
+  const element = root.querySelector<HTMLElement>(".rpg-ui-splash")!;
+  if (progress !== undefined) {
+    element.dataset.progress = "true";
+    element.style.setProperty("--rpg-splash-progress", String(progress));
+  }
+  root.querySelector("button")!.addEventListener("click", () => {
+    element.dataset.leaving = "true";
+    setTimeout(() => { element.dataset.leaving = "false"; }, 1200);
+  });
+  return root;
+};
+const loadingBar = '<div class="rpg-ui-splash__bar" aria-hidden="true"><i></i></div>';
+
+/** The loading bar: the page shows it empty from its first paint. */
+export const StartupSplash: StoryObj = { render: () => splash(loadingBar) };
+
+/** The engine fills it while the first map loads. The bar between two maps is drawn in the canvas with the same colours. */
+export const StartupSplashProgress: StoryObj<{ progress: number }> = {
+  args: { progress: 0.6 },
+  argTypes: { progress: { control: { type: "range", min: 0, max: 1, step: 0.01 } } },
+  render: ({ progress }) => splash(loadingBar, progress),
+};
+
+export const StartupSplashMobile: StoryObj = {
+  globals: { viewport: { value: "mobile1", isRotated: false } },
+  render: () => splash(loadingBar, 0.35),
+};
+
+/** The former look, for the pages that use it. */
+export const StartupSplashSpinner: StoryObj = {
+  render: () => splash(`<div class="rpg-ui-splash__spinner" aria-hidden="true">${Array.from({ length: 10 }, (_, segment) => `<i style="--segment:${segment}"></i>`).join("")}</div><p class="rpg-ui-splash__label">Loading area…</p>`),
 };

@@ -5,6 +5,7 @@ import type {
   RpgRoomDescriptor,
   RpgRoomPathParam,
   RpgRoomTarget,
+  RpgTransitionOption,
 } from "@rpgjs/common";
 
 const RPG_ROOM_METADATA = Symbol.for("@rpgjs/server/room-metadata");
@@ -46,6 +47,15 @@ export interface RpgRoomOptions<TState = unknown> {
    * ```
    */
   map?: (params: Readonly<Record<string, string>>) => string | undefined;
+  /**
+   * How the client goes to this room, unless `player.changeRoom()` gives another transition.
+   *
+   * @example
+   * ```ts
+   * transition: { id: "shatter", duration: 900 }
+   * ```
+   */
+  transition?: RpgTransitionOption;
 }
 
 /** Read-only registration metadata attached by {@link RpgRoom}. */
@@ -190,6 +200,11 @@ export class RpgRoomRegistry {
 
   getMetadata(kind: string): RpgRoomMetadata | undefined {
     return this.definitions.get(kind)?.metadata;
+  }
+
+  /** The `transition` that a room kind declares. */
+  transitionOf(kind: string): RpgTransitionOption | undefined {
+    return this.definitions.get(kind)?.metadata.transition;
   }
 
   describe(target: RpgRoomTarget): RpgRoomDescriptor {

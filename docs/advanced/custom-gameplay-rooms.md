@@ -266,6 +266,10 @@ await player.changeRoom({
 await player.changeMap("town", { x: 320, y: 480 })
 ```
 
+A room can choose the effect the client plays, with `transition` in `@RpgRoom` or
+in the second argument of `changeRoom()`. See
+[Transitions and loading](/guide/scene-transitions).
+
 The transfer token preserves the RPGJS player identity and snapshot across the
 room boundary. `player.getCurrentRoom()` returns the active lobby, map, or custom
 room; `player.getCurrentMap()` is `null` in a map-independent room.
