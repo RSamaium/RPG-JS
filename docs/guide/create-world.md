@@ -54,6 +54,10 @@ await map.updateWorldMaps("main-world", [
 ]);
 ```
 
+## Transitions and loading
+
+The client can play an effect between two maps of the world, and load the neighbor in advance when the player comes near the edge. See [Transitions and loading](/guide/scene-transitions).
+
 ## Keep this page focused on creation
 
 This page covers the creation workflow only.

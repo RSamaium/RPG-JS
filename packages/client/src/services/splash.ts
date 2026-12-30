@@ -27,6 +27,17 @@ export const setStartupSplashLabel = (text: string): void => {
 };
 
 /**
+ * Fills the bar of the splash (`rpg-ui-splash__bar`), from 0 to 1. The engine calls it while the first map loads;
+ * until then a gleam crosses the empty bar.
+ */
+export const setStartupSplashProgress = (progress: number): void => {
+  const splash = findSplash();
+  if (!splash) return;
+  splash.dataset.progress = "true";
+  splash.style.setProperty("--rpg-splash-progress", String(Math.max(0, Math.min(1, progress))));
+};
+
+/**
  * Fades the splash out, then removes it from the page.
  *
  * @example

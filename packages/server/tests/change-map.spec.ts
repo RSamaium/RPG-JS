@@ -198,3 +198,32 @@ test('Player start hook preserves permanent custom props across the first map tr
 
     await startFixture.clear()
 })
+
+test('the changeMap packet carries the transition of the call, else the one of the map', async () => {
+    const local = await testing(createModule('Transitions', [{
+        server: defineModule<RpgServer>({
+            maps: [
+                { id: 'plain', file: '' },
+                { id: 'cave', file: '', transition: { id: 'iris', duration: 800 } },
+            ],
+        }),
+        client: clientModule,
+    }]))
+    try {
+        const other = await local.createClient()
+        const packets: any[] = [];
+        (other.client as any).socket.on('changeMap', (data: any) => packets.push(data))
+        // From the lobby, which does not hold the options of the maps.
+        await other.player.changeMap('cave', { x: 10, y: 10 })
+        let current = await other.waitForMapChange('cave')
+        await current.changeMap('plain', { x: 10, y: 10 })
+        current = await other.waitForMapChange('plain')
+        await current.changeMap('cave', { x: 10, y: 10 }, { transition: 'wipe' })
+        current = await other.waitForMapChange('cave')
+        await current.changeMap('plain', { x: 10, y: 10 })
+        await other.waitForMapChange('plain')
+        expect(packets.map((packet) => packet.transition)).toEqual([{ id: 'iris', duration: 800 }, undefined, 'wipe', undefined])
+    } finally {
+        await local.clear()
+    }
+})

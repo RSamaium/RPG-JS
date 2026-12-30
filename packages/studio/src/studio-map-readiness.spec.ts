@@ -75,4 +75,19 @@ describe("Studio map readiness", () => {
     await expect(waitForStudioMapReady(map)).resolves.toBeUndefined();
     expect(() => release()).not.toThrow();
   });
+
+  it("keeps the reveal waiting for the decor, even when the terrain is drawn first", async () => {
+    const map = { terrainRenderData: {} };
+    const ready = vi.fn();
+    beginStudioMapLoading();
+    const release = holdStudioMapReady();
+    markStudioMapReady();
+    void waitForStudioMapReady(map).then(ready);
+    await Promise.resolve();
+    expect(ready).not.toHaveBeenCalled();
+    release();
+    release();
+    await waitForStudioMapReady(map);
+    expect(ready).toHaveBeenCalledOnce();
+  });
 });

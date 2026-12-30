@@ -1,0 +1,61 @@
+<Graphics draw={draw} />
+
+<script>
+  import { signal, tick } from "canvasengine";
+
+  // The engraved bar: a pointed frame in the middle of the screen, that a gleam crosses.
+  const { progress, width, height } = defineProps();
+  const time = signal(0);
+  const still = typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const theme = typeof document === "undefined" ? null : getComputedStyle(document.body);
+  const themed = (name, fallback) => theme?.getPropertyValue(name).trim() || fallback;
+  const color = themed("--rpg-ui-loading-color", "#e3c58a");
+  const frameColor = themed("--rpg-ui-loading-frame", "#8a7850");
+  const shine = themed("--rpg-ui-loading-shine", "#fff6dc");
+
+  tick(({ deltaTime }) => {
+    if (!still) time.update((value) => value + deltaTime);
+  });
+
+  const diamond = (g, x, y, r) => g.poly([x - r, y, x, y - r, x + r, y, x, y + r]);
+
+  const draw = (g) => {
+    const w = width();
+    const h = height();
+    if (!w || !h) return;
+    const long = Math.round(Math.min(460, w * 0.56));
+    const thick = 9;
+    const tip = 8;
+    const left = Math.round((w - long) / 2);
+    const y = Math.round(h / 2);
+
+    // Dark behind it: some effects keep the previous scene on screen.
+    const out = 52;
+    g.poly([left - out - 22, y, left - 24, y - 24, left + long + 24, y - 24, left + long + out + 22, y, left + long + 24, y + 24, left - 24, y + 24])
+      .fill({ color: "#0a0d18", alpha: 0.78 });
+
+    const x0 = left - tip - 4;
+    const x1 = left + long + tip + 4;
+    const edge = thick + 5;
+    g.poly([x0, y, x0 + edge, y - edge, x1 - edge, y - edge, x1, y, x1 - edge, y + edge, x0 + edge, y + edge]).stroke({ width: 1.5, color: frameColor });
+    diamond(g, x0 - 12, y, 5).fill(color);
+    diamond(g, x1 + 12, y, 5).fill(color);
+    g.rect(x0 - 50, y - 0.5, 28, 1).rect(x1 + 22, y - 0.5, 28, 1).fill(frameColor);
+
+    const full = long * Math.max(0, Math.min(1, progress()));
+    if (full < 1) return;
+    // The bar has pointed ends: its height at a distance from the left.
+    const half = (x) => Math.max(0, Math.min(thick, (x * thick) / tip, ((long - x) * thick) / tip));
+    const stops = [0, tip, long - tip].filter((x) => x < full).concat(full);
+    g.poly([
+      ...stops.flatMap((x) => [left + x, y - half(x)]),
+      ...stops.slice().reverse().flatMap((x) => [left + x, y + half(x)]),
+    ]).fill(color);
+
+    if (still) return;
+    const slant = 16;
+    const from = ((time() * 0.16) % (long + 260)) - 40;
+    const inside = (x) => left + Math.max(tip, Math.min(x, full, long - tip));
+    if (full > tip) g.poly([inside(from + slant), y - thick, inside(from + slant + 20), y - thick, inside(from + 20), y + thick, inside(from), y + thick]).fill({ color: shine, alpha: 0.75 });
+  };
+</script>

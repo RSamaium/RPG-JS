@@ -1,0 +1,199 @@
+<Container positionType="absolute" top={0} left={0} width={width} height={height} zIndex={100000}>
+  <Graphics draw={draw} />
+  @if (showTitle()) {
+    <Text x={centerX} y={centerY} text={titleText} color="#fff8e6" size={34} anchor={[0.5, 0.5]} alpha={progress} />
+  }
+  @if (loading()) {
+    <SceneLoader width height />
+  }
+</Container>
+
+<script>
+  import { computed, effect, mount, signal } from "canvasengine";
+  import SceneLoader from "./scene-loader.ce";
+
+  const { data } = defineProps();
+  const options = data();
+  const { effect: kind, phase, progress, loading, direction, origin } = options;
+  const color = options.color ?? "#0b0911";
+  const width = signal(0);
+  const height = signal(0);
+  const centerX = computed(() => width() / 2);
+  const centerY = computed(() => height() / 2);
+  const titleText = options.title ?? "";
+  const showTitle = computed(() => kind === "title" && titleText.length > 0 && width() > 0);
+  const horizontal = direction === "left" || direction === "right";
+  const sign = direction === "left" || direction === "up" ? -1 : 1;
+  const noise = (x, y) => {
+    const n = Math.sin(x * 12.9898 + y * 78.233) * 43758.5453;
+    return n - Math.floor(n);
+  };
+
+  // `along` follows the walk and `across` is the other axis, so that one shape serves the four directions.
+  const polygon = (g, w, h, points) => {
+    const length = horizontal ? w : h;
+    g.poly(points.flatMap(([along, across]) => {
+      const a = sign > 0 ? along : length - along;
+      return horizontal ? [a, across] : [across, a];
+    }));
+  };
+
+  // `progress` is eased; these two effects have their own rhythm.
+  const time = () => (progress() < 0.5 ? Math.sqrt(progress() / 2) : 1 - Math.sqrt((1 - progress()) / 2));
+
+  // The picture cracks from the player, holds for a moment, then its pieces fall away.
+  let shards = null;
+  const makeShards = (w, h) => {
+    const at = origin() ?? { x: w / 2, y: h / 2 };
+    const rays = 14;
+    const reach = Math.hypot(w, h);
+    const rings = [0, 0.09, 0.2, 0.36, 0.6, 1.05];
+    const node = (ring, ray) => {
+      if (ring === 0) return [at.x, at.y];
+      const r = ray % rays;
+      const angle = ((r + (noise(ring, r) - 0.5) * 0.7) / rays) * Math.PI * 2;
+      const distance = reach * rings[ring] * (ring === rings.length - 1 ? 1 : 0.85 + noise(r, ring) * 0.3);
+      return [at.x + Math.cos(angle) * distance, at.y + Math.sin(angle) * distance];
+    };
+    const out = [];
+    for (let ring = 0; ring < rings.length - 1; ring += 1) for (let ray = 0; ray < rays; ray += 1) {
+      const a = node(ring, ray), b = node(ring + 1, ray), c = node(ring + 1, ray + 1), d = node(ring, ray + 1);
+      for (const points of ring === 0 ? [[a, b, c]] : [[a, b, c], [a, c, d]]) {
+        const x = (points[0][0] + points[1][0] + points[2][0]) / 3;
+        const y = (points[0][1] + points[1][1] + points[2][1]) / 3;
+        const seed = noise(x, y);
+        out.push({ points: points.flat(), x, y, seed, dx: x - at.x, dy: y - at.y, late: Math.min(1, Math.hypot(x - at.x, y - at.y) / reach) });
+      }
+    }
+    return out;
+  };
+  const drawShatter = (g, w, h, t) => {
+    if (!shards) shards = makeShards(w, h);
+    const pieces = shards;
+    const crack = Math.min(1, t / 0.18);
+    for (const s of pieces) {
+      const q = Math.max(0, Math.min(1, (t - 0.32 - s.late * 0.16) / 0.52));
+      const fall = q * q;
+      const scale = 1 - fall * 0.55;
+      const turn = (s.seed - 0.5) * 3.4 * fall;
+      const open = 1 + crack * 0.012;
+      const x = s.x + s.dx * (open - 1) + s.dx * q * 0.55 + (s.seed - 0.5) * 90 * q;
+      const y = s.y + s.dy * (open - 1) + s.dy * q * 0.25 + fall * h * (0.75 + s.seed * 0.5);
+      const cos = Math.cos(turn) * scale, sin = Math.sin(turn) * scale;
+      g.setTransform(cos, sin, -sin, cos, x - s.x * cos + s.y * sin, y - s.x * sin - s.y * cos);
+      g.poly(s.points).fill({ texture: options.previous, textureSpace: "global", alpha: 1 - fall * fall });
+      // A glint on the edges, and some faces lighter than others.
+      if (s.late * 1.3 < crack) g.poly(s.points).fill({ color: 0xffffff, alpha: (s.seed * 0.16) * (1 - q) }).stroke({ width: 1.5, color: 0xffffff, alpha: 0.6 * (1 - q) });
+    }
+    g.resetTransform();
+    const flash = t < 0.12 ? 0.75 * (1 - t / 0.12) : 0;
+    if (flash > 0) g.rect(0, 0, w, h).fill({ color: 0xffffff, alpha: flash });
+  };
+
+  // The picture turns and rushes forward, with trails that stand for a radial blur.
+  const drawSwirl = (g, w, h, t) => {
+    const at = origin() ?? { x: w / 2, y: h / 2 };
+    const layers = 7;
+    for (let i = 0; i < layers; i += 1) {
+      const k = Math.max(0, t - (layers - 1 - i) * 0.022 * (0.4 + t));
+      const scale = 1 + k * k * 2.6;
+      const turn = k * k * k * 2.6;
+      const cos = Math.cos(turn) * scale, sin = Math.sin(turn) * scale;
+      g.setTransform(cos, sin, -sin, cos, at.x - at.x * cos + at.y * sin, at.y - at.x * sin - at.y * cos);
+      g.rect(0, 0, w, h).fill({ texture: options.previous, textureSpace: "global", alpha: i === 0 ? 1 : 0.38 });
+    }
+    g.resetTransform();
+    const veil = Math.max(0, (t - 0.55) / 0.45);
+    if (veil > 0) g.rect(0, 0, w, h).fill({ color, alpha: veil * veil });
+  };
+
+  const draw = (g) => {
+    const w = width();
+    const h = height();
+    const p = progress();
+    const step = phase();
+    if (!w || !h) return;
+
+    if (kind === "iris") {
+      const at = origin() ?? { x: w / 2, y: h / 2 };
+      const radius = Math.hypot(Math.max(at.x, w - at.x), Math.max(at.y, h - at.y)) * (1 - p);
+      // A thick ring rather than a hole: a hole larger than the screen cannot be cut out of it.
+      const thickness = Math.hypot(w, h) + 4;
+      if (radius > 0.5) g.circle(at.x, at.y, radius + thickness / 2).stroke({ width: thickness, color });
+      else g.rect(0, 0, w, h).fill(color);
+      return;
+    }
+    if (kind === "wipe") {
+      const length = horizontal ? w : h;
+      const other = horizontal ? h : w;
+      const slant = Math.min(120, length * 0.12);
+      const run = (length + slant) * p;
+      if (step === "reveal") {
+        const back = length - run;
+        polygon(g, w, h, [[back + slant, 0], [length + slant, 0], [length + slant, other], [back, other]]);
+      } else {
+        polygon(g, w, h, [[-slant, 0], [run, 0], [run - slant, other], [-slant, other]]);
+      }
+      g.fill(color);
+      return;
+    }
+    if (kind === "blocks") {
+      const size = Math.ceil(Math.max(w, h) / 16);
+      for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) {
+        const order = (x / w + y / h) / 2;
+        const grown = Math.max(0, Math.min(1, p * 1.6 - (step === "reveal" ? 1 - order : order) * 0.6));
+        const side = grown >= 1 ? size + 1 : size * grown;
+        if (side > 0.5) g.rect(x + (size - side) / 2, y + (size - side) / 2, side, side);
+      }
+      if (p > 0) g.fill(color);
+      return;
+    }
+    if ((kind === "shatter" || kind === "swirl") && step !== "reveal") {
+      g.rect(0, 0, w, h).fill(color);
+      if (!options.previous || p >= 1) return;
+      if (kind === "shatter") drawShatter(g, w, h, time());
+      else drawSwirl(g, w, h, time());
+      return;
+    }
+    if (kind === "crossfade" || kind === "dissolve" || kind === "scroll") {
+      const previous = options.previous;
+      if (!previous) return;
+      if (kind === "crossfade") {
+        g.texture(previous, 0xffffff, 0, 0, w, h);
+        g.alpha = 1 - p;
+      } else if (kind === "scroll") {
+        const dx = horizontal ? sign * w : 0;
+        const dy = horizontal ? 0 : sign * h;
+        g.texture(previous, 0xffffff, -dx * p, -dy * p, w, h);
+        if (options.next) g.texture(options.next, 0xffffff, dx * (1 - p), dy * (1 - p), w, h);
+      } else {
+        if (p === 0) {
+          g.texture(previous, 0xffffff, 0, 0, w, h);
+          return;
+        }
+        const size = Math.ceil(Math.max(w, h) / 64);
+        let any = false;
+        for (let y = 0; y < h; y += size) for (let x = 0; x < w; x += size) {
+          if (noise(x / size, y / size) < p) continue;
+          g.rect(x, y, Math.min(size, w - x), Math.min(size, h - y));
+          any = true;
+        }
+        if (any) g.fill({ texture: previous, textureSpace: "global" });
+      }
+      return;
+    }
+    g.rect(0, 0, w, h).fill({ color, alpha: p });
+  };
+
+  mount((element) => {
+    options.overlay = element.componentInstance;
+    const sync = () => {
+      const size = element.props.context.canvasSize();
+      width.set(size.width);
+      height.set(size.height);
+    };
+    sync();
+    const sizeEffect = effect(sync);
+    return () => sizeEffect.subscription.unsubscribe();
+  });
+</script>

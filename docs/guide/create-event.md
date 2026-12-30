@@ -142,6 +142,10 @@ See [Event modes](/guide/event-modes) for the full behavior.
 
 In an MMORPG, a streamed map pauses the events that no player is near: they stop moving, keep their state, and go on when a player comes back. A route started in `onInit()` therefore does not advance while nobody is around. Set `this.alwaysSimulated = true` in `onInit()` for an event that must keep moving everywhere, such as a patrol or a boss that crosses the map. See [Events far from the players](/tiled/#events-far-from-the-players).
 
+## An event that leads to another map
+
+Add `leadsTo` to a door or a teleporter, so that the client can load the next map in advance. The event still calls `player.changeMap()`. See [Transitions and loading](/guide/scene-transitions#tell-where-the-exits-are).
+
 ## Next step
 
 Continue with [Create database](/guide/create-database).

@@ -102,6 +102,8 @@ const createMountedVueGui = async () => {
         _initializeVueComponents: vi.fn(),
         getVueGuis: () => [],
         shouldDisplayAttachedGui: (id: string) => id === "player-1",
+        alphaOf: () => 1,
+        transitionAlpha: { observable: { subscribe } },
         attachedGuiDisplayState: {
             observable: {
                 subscribe,

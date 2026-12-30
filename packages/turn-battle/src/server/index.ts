@@ -48,6 +48,7 @@ import {
   type Side,
   type SkillDef,
   type TroopDef,
+  type BattleTransition,
   commandInfo,
   type CustomCommand,
   type SummonDef,
@@ -144,6 +145,7 @@ export type {
   TurnBattleWeaponRecord,
   WeaponBattleData,
   WeaponType,
+  BattleTransition,
 } from "../core";
 
 /**
@@ -275,6 +277,8 @@ export interface StartTurnBattleOptions {
   victoryBgm?: string;
   /** Background of the battle when the troop has none (`troop.background` wins). */
   background?: string;
+  /** How the clients go to this battle, and back (`troop.transition` wins, field by field). Default: the option of `provideTurnBattleClient`. */
+  transition?: BattleTransition;
   /** Replace the configured companions for this battle (solo). */
   party?: CombatantDef[];
   /**
@@ -768,6 +772,7 @@ async function runBattle(
     forbid: pvp ? undefined : troop.forbid,
     heroesPosition: pvp ? undefined : troop.heroesPosition,
     background: troop.background ?? start.background,
+    transition: start.transition || troop.transition ? { ...start.transition, ...troop.transition } : undefined,
     bgm: troop.bgm ?? start.bgm,
     victoryBgm: troop.victoryBgm ?? start.victoryBgm,
   });

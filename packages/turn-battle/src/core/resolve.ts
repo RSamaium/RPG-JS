@@ -18,6 +18,7 @@ import type {
   Snap,
   StagePosition,
   TargetScope,
+  BattleTransition,
 } from "./types";
 import { createRng, type Rng } from "./rng";
 import { defaultFormulas, type Formulas } from "./formulas";
@@ -115,6 +116,7 @@ export interface BattleSetup {
   forbid?: ForbiddenCommand[];
   heroesPosition?: StagePosition;
   background?: string;
+  transition?: BattleTransition;
   bgm?: string;
   victoryBgm?: string;
 }
@@ -171,6 +173,7 @@ export function createBattle(setup: BattleSetup): BattleState {
     ...(setup.forbid?.length ? { forbid: [...setup.forbid] } : {}),
     ...(setup.heroesPosition ? { heroesPosition: { ...setup.heroesPosition } } : {}),
     background: setup.background,
+    ...(setup.transition ? { transition: { ...setup.transition } } : {}),
     bgm: setup.bgm,
     ...(setup.victoryBgm ? { victoryBgm: setup.victoryBgm } : {}),
     tally: { damageTaken: 0, staggerFinishes: 0 },

@@ -679,7 +679,21 @@
       updateVisualEffects()
     })
 
+    // An image that never comes must not keep the screen covered.
+    const ELEMENTS_MAX_HOLD_MS = 10000
     const renderStudioElements = async () => {
+      // The reveal waits for the decor too: its images often come after the terrain.
+      const releaseReveal = holdStudioMapReady()
+      const holdTimer = setTimeout(releaseReveal, ELEMENTS_MAX_HOLD_MS)
+      try {
+        await drawStudioElements()
+      } finally {
+        clearTimeout(holdTimer)
+        releaseReveal()
+      }
+    }
+
+    const drawStudioElements = async () => {
       const currentSerial = ++studioElementRenderSerial
       const shadowBudget = { remaining: STUDIO_ELEMENT_SHADOW_CASTER_LIMIT }
       const renderOptions = {

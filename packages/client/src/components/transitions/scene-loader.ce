@@ -1,0 +1,11 @@
+<LoadingComponent() progress={sceneLoading.progress} step={sceneLoading.step} sceneId={sceneLoading.sceneId} width height />
+
+<script>
+  import { inject } from "../../core/inject";
+  import { RpgClientEngine } from "../../RpgClientEngine";
+
+  // Created only when the loading lasts: the component of the game (`loading` of the client config), or the engraved bar.
+  const { width, height } = defineProps();
+  const { sceneLoading } = inject(RpgClientEngine);
+  const LoadingComponent = sceneLoading.component;
+</script>

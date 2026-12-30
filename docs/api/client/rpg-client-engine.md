@@ -58,7 +58,9 @@ Reference for the `RpgClientEngine` class.
 - [registerClientVisuals](#registerclientvisuals)
 - [registerSpriteComponent](#registerspritecomponent)
 - [resolveEventComponent](#resolveeventcomponent)
+- [sceneLoading](#sceneloading)
 - [sceneRoom](#sceneroom)
+- [sceneTransitions](#scenetransitions)
 - [setCameraFollow](#setcamerafollow)
 - [setKeyboardControls](#setkeyboardcontrols)
 - [setLocale](#setlocale)
@@ -1403,6 +1405,20 @@ resolveEventComponent(event: RpgClientEvent): EventComponentConfig | null
 
 The component/config returned by the last matching resolver
 
+## sceneLoading
+
+Progress of the scene that loads. A map loader counts its files with `sceneLoading.track()`. Client only.
+
+- Source: `packages/client/src/RpgClientEngine.ts`
+- Kind: `property`
+- Defined in: `RpgClientEngine`
+
+### Signature
+
+```ts
+sceneLoading
+```
+
 ## sceneRoom
 
 Synchronized state for the active non-map gameplay room.
@@ -1415,6 +1431,22 @@ Synchronized state for the active non-map gameplay room.
 
 ```ts
 sceneRoom
+```
+
+## sceneTransitions
+
+Transition on screen between two scenes, for a module that draws its own loading screen: when `running` is true,
+the screen is already covered, and `finished()` resolves once the next scene is shown. Use `startTransition()` to
+play one. Client only.
+
+- Source: `packages/client/src/RpgClientEngine.ts`
+- Kind: `property`
+- Defined in: `RpgClientEngine`
+
+### Signature
+
+```ts
+sceneTransitions
 ```
 
 ## setCameraFollow
@@ -1646,37 +1678,46 @@ engine.setSpritesheetResolver(async (id) => {
 
 Start a transition
 
-Convenience method to display a transition by its ID using the GUI system.
+With `onCovered`, the engine covers the screen, runs the callback, then reveals the result: use it to open a full
+screen GUI, a battle or a mini-game behind an effect. Maps and gameplay rooms do not need it: give their
+`transition` to `player.changeMap()` or `player.changeRoom()` on the server, or set a default one in
+`provideClientGlobalConfig()`.
+
+Without `onCovered`, the component declared under this id in the `transitions` of a module is displayed until
+it calls `onFinish`.
+
+Client only, in standalone and MMORPG modes.
 
 - Source: `packages/client/src/RpgClientEngine.ts`
 - Kind: `method`
+- Member of: `RpgClientEngine`
 - Defined in: `RpgClientEngine`
 
 ### Signature
 
 ```ts
-startTransition(id: string, props?: any): Promise<void>
+startTransition(transition: RpgTransitionOption, props?: RpgStartTransitionProps): Promise<void>
 ```
 
 ### Parameters
 
-- `id`: `string`
-- `props?`: `any`
+- `transition`: `RpgTransitionOption`
+- `props?`: `RpgStartTransitionProps`
+
+### Returns
+
+A promise resolved when the transition is over
 
 ### Examples
 
 ```ts
-// Start a fade transition
-engine.startTransition('fade', { duration: 1000, color: 'black' });
-
-// Start with onFinish callback
-engine.startTransition('fade', {
-  duration: 1000,
-  onFinish: () => console.log('Fade complete')
+// Open a screen behind an effect. The other GUIs fade out meanwhile.
+await engine.startTransition({ id: 'swirl', duration: 900, keepGuis: ['my-mini-game'] }, {
+  onCovered: () => gui.display('my-mini-game')
 });
 
-// Wait until the transition component calls onFinish
-await engine.startTransition('fade', { duration: 1000 });
+// Display the transition component of a module, and wait until it calls onFinish
+await engine.startTransition('my-transition', { duration: 1000 });
 ```
 
 ## stopAllSounds

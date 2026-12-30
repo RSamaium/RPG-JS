@@ -1,5 +1,10 @@
 import Canvas from "./components/scenes/canvas.ce";
 import { warmNextTexture } from "./services/textureWarmup";
+import { SCENE_TRANSITION_GUI, SceneTransitionRunner, isBuiltinTransition, type RpgStartTransitionProps } from "./services/sceneTransition";
+import { MapPreloader } from "./services/mapPreloader";
+import { SceneLoading } from "./services/sceneLoading";
+import LoadingBarComponent from "./components/transitions/loading-bar.ce";
+import SceneTransitionComponent from "./components/transitions/scene-transition.ce";
 import BuiltinSceneMap from "./components/scenes/draw-map.ce";
 import { inject } from './core/inject'
 import { signal, bootstrapCanvas, Howl, Howler, trigger, type Trigger, type ControlsDirective } from "canvasengine";
@@ -7,7 +12,7 @@ import { AbstractWebsocket, WebSocketToken } from "./services/AbstractSocket";
 import { LoadMapService, LoadMapToken, type MapData } from "./services/loadMap";
 import { RpgSound } from "./Sound";
 import { RpgResource } from "./Resource";
-import { EMOTION_BUBBLE_ANIMATION_ID, LOOT_COMPONENT_ID, LOOT_TEXT_ANIMATION_ID, VISUAL_EFFECT_ANIMATION_ID, getOrCreateI18nService, Hooks, ModulesToken, Direction, normalizeLightingState, type I18nParams, type I18nService, type RpgRoomDescriptor } from "@rpgjs/common";
+import { MAP_EXITS_EVENT, MAP_PRELOAD_EVENT, type RpgMapExit, EMOTION_BUBBLE_ANIMATION_ID, LOOT_COMPONENT_ID, LOOT_TEXT_ANIMATION_ID, VISUAL_EFFECT_ANIMATION_ID, getOrCreateI18nService, Hooks, ModulesToken, Direction, normalizeLightingState, type I18nParams, type I18nService, type RpgRoomDescriptor, type RpgTransition, type RpgTransitionOption } from "@rpgjs/common";
 import type { EventComponentConfig, RpgLootHooks } from "./RpgClient";
 import type { RpgClientEvent } from "./Game/Event";
 import { load } from "@signe/sync";
@@ -15,7 +20,7 @@ import { RpgClientMap } from "./Game/Map"
 import { RpgGui } from "./Gui/Gui";
 import { AnimationManager } from "./Game/AnimationManager";
 import { lastValueFrom, Observable, combineLatest, BehaviorSubject, filter, switchMap, take } from "rxjs";
-import { GlobalConfigToken } from "./module";
+import { GlobalConfigToken, type RpgClientGlobalConfig } from "./module";
 import * as PIXI from "pixi.js";
 import { PrebuiltComponentAnimations } from "./components/animations";
 import TextComponent from "./components/dynamics/text.ce";
@@ -271,6 +276,38 @@ export class RpgClientEngine<T = any> {
   private onAfterLoadingSubscription?: any;
   private sceneResetQueued = false;
   private mapTransitionInProgress = false;
+  private visualPauseBeforeTransition = false;
+  /** Sync packets received while the scene is held for a transfer that may still fail. */
+  private heldSyncPackets: any[] = [];
+  /**
+   * Transition on screen between two scenes, for a module that draws its own loading screen: when `running` is true,
+   * the screen is already covered, and `finished()` resolves once the next scene is shown. Use `startTransition()` to
+   * play one. Client only.
+   */
+  sceneTransitions = new SceneTransitionRunner({
+    renderer: undefined as any,
+    stage: () => (this.canvasApp as any)?.stage,
+    viewport: () => this.findViewportInstance(),
+    player: () => this.sceneMap?.getCurrentPlayer?.(),
+    exists: (id) => this.guiService.exists(id),
+    show: (id, data) => this.guiService.display(id, data as any),
+    hide: (id) => this.guiService.hide(id),
+    assetsProgress: () => (this.canvasElement as any)?.props?.context?.globalLoader?.getGlobalProgress?.() ?? 1,
+    loaded: () => this.sceneLoading.finish(),
+    guiAlpha: (alpha, kept) => {
+      if (kept) this.guiService.keepDuringTransition(kept);
+      this.guiService.transitionAlpha.set(alpha);
+    },
+    release: () => this.heldSyncPackets.splice(0).forEach((packet) => this.applySyncPacket(packet)),
+  });
+  /** Progress of the scene that loads. A map loader counts its files with `sceneLoading.track()`. Client only. */
+  sceneLoading = new SceneLoading(() => (this.canvasElement as any)?.props?.context?.globalLoader?.getGlobalProgress?.() ?? 1);
+  private mapPreloader = new MapPreloader({
+    strategy: () => (this.globalConfig as RpgClientGlobalConfig | undefined)?.preload,
+    player: () => this.sceneMap?.getCurrentPlayer?.() as any,
+    busy: () => this.sceneLoading.loading || this.sceneTransitions.running,
+    load: (mapId) => (this.loadMapService as LoadMapService).preload?.(mapId),
+  });
   /** True until the destination room's first local-player position (spawn / changeMap target) is applied. */
   private awaitingTransferSpawnSync = false;
   private currentMapRoomId?: string;
@@ -546,7 +583,11 @@ export class RpgClientEngine<T = any> {
 
     RpgSound.init(this);
     RpgResource.init(this);
+    (this.sceneTransitions as any).host.renderer = this.renderer;
+    this.sceneLoading.component.set((this.globalConfig as RpgClientGlobalConfig)?.loading ?? LoadingBarComponent);
     this.hooks.callHooks("client-gui-load", this).subscribe();
+    // Last: it is drawn above every GUI, a battle included.
+    this.guiService.add({ name: SCENE_TRANSITION_GUI, component: SceneTransitionComponent } as any);
     this.hooks.callHooks("client-particles-load", this).subscribe();
     this.hooks.callHooks("client-componentAnimations-load", this).subscribe();
     this.hooks.callHooks("client-weathers-load", this).subscribe();
@@ -883,6 +924,10 @@ export class RpgClientEngine<T = any> {
       console.debug(`[Ping/Pong] RTT: ${this.rtt}ms, ServerTick: ${data.serverTick}, FrameOffset: ${this.frameOffset}`);
     });
 
+    this.webSocket.on(MAP_EXITS_EVENT, (exits: RpgMapExit[]) => this.mapPreloader.setExits(exits));
+    this.webSocket.on(MAP_PRELOAD_EVENT, (data: { mapId: string }) => this.mapPreloader.ask(data.mapId));
+    this.webSocket.on("changeMap:prepare", () => this.sceneTransitions?.prepare());
+
     this.webSocket.on("changeMap", (data) => {
       if (!this.clientReadyForMapChanges) {
         this.pendingMapChanges.push(data);
@@ -1052,13 +1097,16 @@ export class RpgClientEngine<T = any> {
           name: typeof data?.name === "string" ? data.name : nextMapId.replace(/^map-/, ""),
         }
       : undefined;
+    this.beginMapTransfer(nextMapId, data?.continueMovement === true);
+    // Covered first: the scene of the room left must stay whole until nobody sees it.
+    await this.coverScene(data?.transition);
+    if (generation !== this.sceneTransferGeneration) return;
     if (descriptor) {
       await this.leaveActiveClientScene(descriptor);
       if (generation !== this.sceneTransferGeneration) return;
       this.sceneRoom.reset();
       this.activeRoom.set(descriptor);
     }
-    this.beginMapTransfer(nextMapId, data?.continueMovement === true);
     const transferToken = typeof data?.transferToken === "string" ? data.transferToken : undefined;
     await this.loadScene(data.mapId, transferToken, generation);
     if (generation !== this.sceneTransferGeneration) return;
@@ -1069,8 +1117,22 @@ export class RpgClientEngine<T = any> {
     this.activeSceneKind.set("map");
   }
 
+  private async coverScene(chosen: RpgTransitionOption | undefined): Promise<void> {
+    if (!this.sceneTransitions) return;
+    const transition = chosen ?? (this.globalConfig as RpgClientGlobalConfig | undefined)?.transition;
+    const drawn = this.activeSceneKind() === "map" ? Boolean(this.sceneMap.data()) : Boolean(this.activeRoomSceneComponent());
+    // A second transfer during the cover finds the pause of the first one: it must not restore that.
+    const paused = this.sceneTransitions.animatingCover ? this.visualPauseBeforeTransition : this.visualPause();
+    this.visualPauseBeforeTransition = paused;
+    this.visualPause.set(true);
+    await this.sceneTransitions.cover(transition, drawn);
+    // They belong to the scene that is left.
+    this.heldSyncPackets = [];
+    this.visualPause.set(paused);
+  }
+
   private async handleChangeRoom(data: unknown): Promise<void> {
-    const packet = data as Partial<RpgRoomDescriptor> & { transferToken?: unknown };
+    const packet = data as Partial<RpgRoomDescriptor> & { transferToken?: unknown; transition?: unknown };
     if (
       typeof packet.id !== "string"
       || typeof packet.kind !== "string"
@@ -1089,8 +1151,11 @@ export class RpgClientEngine<T = any> {
       kind: packet.kind,
       name: packet.name,
     };
-    this.sceneTransferGeneration++;
+    const generation = ++this.sceneTransferGeneration;
+    await this.coverScene(packet.transition as RpgTransitionOption | undefined);
+    if (generation !== this.sceneTransferGeneration) return;
 
+    this.sceneLoading?.start(descriptor.id);
     await this.leaveActiveClientScene(descriptor);
     this.sceneRoom.reset(descriptor);
     // The scene mounts before the socket reaches the room: requests it sends on
@@ -1118,9 +1183,15 @@ export class RpgClientEngine<T = any> {
       await this.webSocket.reconnect();
       markConnected();
       await definition.onEnter?.(this.sceneRoom, descriptor);
+      if (generation === this.sceneTransferGeneration) {
+        this.sceneLoading?.sceneLoaded();
+        if (this.sceneTransitions?.running) void this.sceneTransitions.reveal();
+        else this.sceneLoading?.finish();
+      }
     }
     catch (error) {
       markConnected();
+      this.sceneTransitions?.cancel();
       await this.callConnectError(error);
       throw error;
     }
@@ -1133,6 +1204,11 @@ export class RpgClientEngine<T = any> {
   }
 
   private applySyncPacket(data: any) {
+    // The server already moved the player to its destination in the room it is leaving: do not show that jump.
+    if (this.sceneTransitions?.covering) {
+      this.heldSyncPackets.push(data);
+      return;
+    }
     if (data.pId) {
       this.playerIdSignal.set(data.pId);
       // Signal that player ID was received
@@ -1277,6 +1353,8 @@ export class RpgClientEngine<T = any> {
     generation = this.sceneTransferGeneration,
   ) {
     const isStale = () => generation !== this.sceneTransferGeneration;
+    this.sceneLoading?.start(mapId.replace(/^map-/, ""));
+    this.mapPreloader?.entered(mapId.replace(/^map-/, ""));
     // Keep the previous scene mounted while async before-loading hooks install
     // and animate their transition UI. The hook contract is awaited, allowing
     // modules to report when the old scene is fully covered.
@@ -1323,6 +1401,7 @@ export class RpgClientEngine<T = any> {
       if (isStale()) return;
       this.mapTransitionInProgress = false;
       this.pendingMapTransferInput = undefined;
+      this.sceneTransitions?.cancel();
       this.stopPingPong();
       await this.callConnectError(error);
       throw error;
@@ -1330,6 +1409,7 @@ export class RpgClientEngine<T = any> {
     if (isStale()) return;
     const res = await this.loadMapService.load(mapId)
     if (isStale()) return;
+    this.sceneLoading?.sceneLoaded();
     const loadedLighting = typeof res?.lighting !== "undefined"
       ? res.lighting
       : res?.data?.lighting;
@@ -2194,30 +2274,58 @@ export class RpgClientEngine<T = any> {
 
   /**
    * Start a transition
-   * 
-   * Convenience method to display a transition by its ID using the GUI system.
-   * 
-   * @param id - The unique identifier of the transition to start
-   * @param props - Props to pass to the transition component
-   * 
+   *
+   * With `onCovered`, the engine covers the screen, runs the callback, then reveals the result: use it to open a full
+   * screen GUI, a battle or a mini-game behind an effect. Maps and gameplay rooms do not need it: give their
+   * `transition` to `player.changeMap()` or `player.changeRoom()` on the server, or set a default one in
+   * `provideClientGlobalConfig()`.
+   *
+   * Without `onCovered`, the component declared under this id in the `transitions` of a module is displayed until
+   * it calls `onFinish`.
+   *
+   * Client only, in standalone and MMORPG modes.
+   *
+   * @title startTransition
+   * @method startTransition(transition: RpgTransitionOption, props?: RpgStartTransitionProps): Promise<void>
+   * @param transition - Id of a built-in effect or of a transition of a module, or a `RpgTransition`
+   * @param props - `onCovered`, `onFinish`, and the options of the effect or the props of the component
+   * @returns A promise resolved when the transition is over
+   * @memberof RpgClientEngine
+   *
    * @example
    * ```ts
-   * // Start a fade transition
-   * engine.startTransition('fade', { duration: 1000, color: 'black' });
-   * 
-   * // Start with onFinish callback
-   * engine.startTransition('fade', {
-   *   duration: 1000,
-   *   onFinish: () => console.log('Fade complete')
+   * // Open a screen behind an effect. The other GUIs fade out meanwhile.
+   * await engine.startTransition({ id: 'swirl', duration: 900, keepGuis: ['my-mini-game'] }, {
+   *   onCovered: () => gui.display('my-mini-game')
    * });
    *
-   * // Wait until the transition component calls onFinish
-   * await engine.startTransition('fade', { duration: 1000 });
+   * // Display the transition component of a module, and wait until it calls onFinish
+   * await engine.startTransition('my-transition', { duration: 1000 });
    * ```
    */
-  startTransition(id: string, props: any = {}): Promise<void> {
+  async startTransition(transition: RpgTransitionOption, props: RpgStartTransitionProps = {}): Promise<void> {
+    const options: RpgTransition = typeof transition === "string" ? { id: transition } : transition;
+    const { id } = options;
+    const { onCovered, onFinish, ...rest } = props;
+    if (onCovered || isBuiltinTransition(id) && !this.guiService.exists(id)) {
+      if (!isBuiltinTransition(id) && !this.guiService.exists(id)) {
+        // The change matters more than its effect.
+        console.warn(`[RPGJS] Transition ${id} not found: the scene changes without it.`);
+        await onCovered?.();
+      }
+      else await this.sceneTransitions.play({ ...rest, ...options }, () => {
+        const changed = onCovered?.();
+        if (!changed) return;
+        this.sceneLoading.start(id);
+        return this.sceneLoading.track(changed);
+      });
+      onFinish?.();
+      return;
+    }
+    props = { ...rest, ...options, onFinish };
+    delete (props as any).id;
     if (!this.guiService.exists(id)) {
-      throw new Error(`Transition with id ${id} not found. Make sure to add it using engine.addTransition() or in your module's transitions property.`);
+      throw new Error(`Transition with id ${id} not found. Make sure to add it in your module's transitions property.`);
     }
     return new Promise<void>((resolve) => {
       let finished = false;
@@ -2683,7 +2791,12 @@ export class RpgClientEngine<T = any> {
         // Call the hook and return the observable
         return this.hooks.callHooks("client-sceneMap-onAfterLoading", this.sceneMap);
       })
-    ).subscribe();
+    ).subscribe({
+      complete: () => {
+        if (this.sceneTransitions?.running) void this.sceneTransitions.reveal();
+        else this.sceneLoading?.finish();
+      },
+    });
   }
 
   /**
@@ -2934,6 +3047,7 @@ export class RpgClientEngine<T = any> {
    * ```
    */
   clear(): void {
+    this.mapPreloader?.stop();
     try {
       // First, unsubscribe from all tick subscriptions to stop rendering attempts
       for (const subscription of this.tickSubscriptions) {

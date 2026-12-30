@@ -122,7 +122,7 @@ const normalizeBundlePath = (value?: string): string => normalizeBundleBasePath(
 
 const imageLoadCache = new Map<string, Promise<void>>();
 
-const waitForImageLoad = (source: string): Promise<void> => {
+const waitForImageLoad = (source: string, priority: "auto" | "low" = "auto"): Promise<void> => {
   if (!source || typeof window === "undefined" || typeof Image === "undefined") {
     return Promise.resolve();
   }
@@ -152,6 +152,7 @@ const waitForImageLoad = (source: string): Promise<void> => {
       image.onload = complete;
       image.onerror = finish;
       timeout = setTimeout(finish, 15000);
+      image.fetchPriority = priority;
       image.src = source;
 
       if (image.complete) {
@@ -213,7 +214,7 @@ const parseArrayValue = (value: unknown): any[] => {
   return [];
 };
 
-const waitForMapImages = async (map: any): Promise<void> => {
+const waitForMapImages = async (map: any, track: (image: Promise<void>) => Promise<void> = (image) => image): Promise<void> => {
   const imageSources = new Set<string>();
   const addSource = (source?: string) => {
     if (source) imageSources.add(source);
@@ -231,7 +232,7 @@ const waitForMapImages = async (map: any): Promise<void> => {
   normalizeImageMediaList(map.params?.elementTilesets).forEach(addMedia);
   normalizeImageMediaList(map.params?.terrainTilesets).forEach(addMedia);
 
-  await Promise.all(Array.from(imageSources).map((source) => waitForImageLoad(source)));
+  await Promise.all(Array.from(imageSources).map((source) => track(waitForImageLoad(source))));
 };
 
 const fetchBundleEvents = async (): Promise<any[]> => {
@@ -327,6 +328,37 @@ const resolveMapEventReferences = async (
   });
 };
 
+/** Descriptions of the maps loaded in advance, each used once. */
+const loadedInAdvance = new Map<string, any>();
+
+/**
+ * Download the pictures of a map the player may go to soon. Standalone only: in MMORPG mode, the client never reads a
+ * map it is not on.
+ */
+export const preloadMap = (mapId: string): Promise<void> | undefined => {
+  if (inject<AbstractWebsocket>(WebSocketToken)?.mode !== "standalone") return undefined;
+  return (async () => {
+    const map = await getGameDataProvider().getMap(mapId);
+    const params = map?.params ?? {};
+    const references = [
+      params.tileset, params.primaryElementTileset, params.baseTerrain, params.primaryTerrainTileset,
+      ...normalizeImageMediaList(params.elementTilesets), ...normalizeImageMediaList(params.terrainTilesets),
+      map?.terrainLayer?.controlTexture,
+    ].filter(Boolean);
+    const embedded = collectEmbeddedMedia(params, ["elementTilesets", "terrainTilesets"], ["tileset", "baseTerrain"]);
+    const sources = new Set([map?.fullImage, map?.gridImage].map(collectMediaImageSource));
+    for (const reference of references) {
+      const id = typeof reference === "string" ? reference.trim().replace(/^#/, "") : isHydratedMedia(reference) ? "" : extractMediaReferenceId(reference);
+      const media = id ? embedded.get(id) ?? await getGameDataProvider().getMedia(id).catch(() => undefined) : reference;
+      sources.add(collectMediaImageSource(media));
+    }
+    sources.delete("");
+    // One at a time: the current map keeps the connection.
+    for (const source of sources) await waitForImageLoad(source, "low");
+    loadedInAdvance.set(mapId, map);
+  })();
+};
+
 export const loadMap = async (mapId: string) => {
   const client = inject(RpgClientEngine) as RpgClientEngineWithConfig;
   const socket = inject<AbstractWebsocket>(WebSocketToken);
@@ -342,7 +374,8 @@ export const loadMap = async (mapId: string) => {
     firstMapLoaded = true
   }
 
-  const mapResponse = await getGameDataProvider().getMap(finalMapId);
+  const mapResponse = loadedInAdvance.get(finalMapId) ?? await getGameDataProvider().getMap(finalMapId);
+  loadedInAdvance.delete(finalMapId);
   
   const params = mapResponse.params ?? {};
   const isV2 = mapResponse.creationDetails?.version === 'v2';
@@ -1050,7 +1083,7 @@ export const loadMap = async (mapId: string) => {
 
   firstMapLoaded = true;
 
-  await waitForMapImages(map);
+  await waitForMapImages(map, (image) => client.sceneLoading?.track(image) ?? image);
 
   // Whoever registered an extension (a tool, an overlay) gets the map as it was loaded.
   if (isV2) {

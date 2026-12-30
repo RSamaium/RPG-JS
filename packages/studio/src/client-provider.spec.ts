@@ -4,7 +4,7 @@ import { createStudioMapClientProviders } from "./client-provider";
 import { compileStudioMapStream, prepareStudioMapPayload } from "./map-streaming";
 
 vi.mock("./components/draw-map-v2.ce", () => ({ default: {} }));
-vi.mock("./map-loader", () => ({ default: vi.fn() }));
+vi.mock("./map-loader", () => ({ default: vi.fn(), preloadMap: vi.fn() }));
 // The loader of the client, with the packets given by the test instead of a connection
 vi.mock("@rpgjs/client", async (importOriginal) => ({
   ...await importOriginal<typeof import("@rpgjs/client")>(),

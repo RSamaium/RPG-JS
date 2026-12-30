@@ -1,6 +1,8 @@
+import type { ComponentFunction } from "canvasengine";
+import type { RpgPreloadOption } from "./services/mapPreloader";
 import type { ProjectileLook } from "./components/projectile-visual";
 import { TIME_MANAGER_MODULE_KEY, TIME_MANAGER_SYNC_KEY, findModules, provideModules, registerI18nMessages } from "@rpgjs/common";
-import type { RpgFactoryProvider } from "@rpgjs/common";
+import type { RpgFactoryProvider, RpgTransitionOption } from "@rpgjs/common";
 import { type Context, inject as diInject, isProvided, provide as diProvide } from "@signe/di";
 import { RpgClientEngine } from "./RpgClientEngine";
 import { RpgClient } from "./RpgClient";
@@ -388,14 +390,65 @@ function assignPath(target: Record<string, any>, parts: string[], value: any): v
 
 export const GlobalConfigToken = "GlobalConfigToken";
 
-export function provideGlobalConfig(config: any) {
+export function provideGlobalConfig(config: RpgClientGlobalConfig) {
   return {
     provide: GlobalConfigToken,
     useValue: config ?? {},
   };
 }
 
-export function provideClientGlobalConfig(config: any = {}) {
+/** Configuration of the client. A module may read keys of its own. */
+export interface RpgClientGlobalConfig {
+  /**
+   * Transition played when the player goes to another map or gameplay room, unless the server chooses another one:
+   * `player.changeMap()` / `player.changeRoom()` first, then the `transition` of the destination. Default: none.
+   *
+   * @example
+   * ```ts
+   * provideClientGlobalConfig({ transition: "fade" })
+   * provideClientGlobalConfig({ transition: { id: "iris", duration: 800 } })
+   * ```
+   */
+  transition?: RpgTransitionOption;
+  /**
+   * CanvasEngine component that shows the progress while a map or a gameplay room loads. The engine decides when it is
+   * shown; the component only draws. It receives `RpgLoadingProps`. Default: a bar in the middle of the screen, whose
+   * colours are the CSS variables `--rpg-ui-loading-color`, `--rpg-ui-loading-frame` and `--rpg-ui-loading-shine`.
+   *
+   * @example
+   * ```ts
+   * import MyLoading from "./my-loading.ce"
+   *
+   * provideClientGlobalConfig({ transition: "iris", loading: MyLoading })
+   * ```
+   */
+  loading?: ComponentFunction;
+  /**
+   * Which maps are loaded in advance, while the player walks on the current one: their files are then already there
+   * when the player arrives. The candidates are the events with `leadsTo` and the neighbours of the same world. One map
+   * loads at a time, with a low priority, never while a scene loads. The map loader must support it (Studio does; see
+   * `preload` in `provideLoadMap()`).
+   *
+   * - `"auto"` (default): the closest exit, when the player comes near and the connection allows it
+   * - `"all"`: every exit of the map
+   * - `"none"`: only the maps asked by `player.preloadMap()`
+   * - a function: your own strategy
+   *
+   * Nothing is loaded in advance when the browser says that the player wants to save data, except by your own strategy.
+   *
+   * @example
+   * ```ts
+   * provideClientGlobalConfig({
+   *   preload: ({ map, distance, network }) => !network.saveData && (map.id === "boss" || distance < 300)
+   * })
+   * ```
+   */
+  preload?: RpgPreloadOption;
+  keyboardControls?: Record<string, any>;
+  [key: string]: any;
+}
+
+export function provideClientGlobalConfig(config: RpgClientGlobalConfig = {}) {
   config.keyboardControls = {
     up: 'up',
     down: 'down',

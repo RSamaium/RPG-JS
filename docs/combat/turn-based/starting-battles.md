@@ -239,6 +239,7 @@ The turn-based hooks `onStart` and `onEnd` (see [Customization](/combat/turn-bas
 | `heroes` | Fight with these `HeroDef` allies instead of the player's hero and companions (solo). Each needs `name`, `battler`, `stats`. Their HP, SP and limit gauge stay in the battle: the player's own are left as they were (the EXP, gold and items won are the player's). |
 | `heroesByPlayer` | Heroes of some players of a group battle, by player id (same rule as `heroes`). |
 | `turnTimer` | Overrides the `turnTimer` server option for this battle. |
+| `transition` | How the screen goes to this battle and back, `{ enter, exit }`. The `transition` of the troop wins, field by field. See [Transitions and loading](/guide/scene-transitions). |
 
 Group battles (`TurnBattleGroupOptions`) add `players`, `troop`, `versus`, `spectators`, `background` and `bgm`. Every player must be on the leader's map: a battle lives in the room of its map.
 
