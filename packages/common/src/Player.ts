@@ -167,6 +167,12 @@ export class RpgCommonPlayer {
   /** Server-owned hit recoil phase. Read-only to game code; transient and never persisted. */
   @sync({ persist: false }) knockbackActive = gameplaySignal(false);
 
+  /**
+   * A movement added by the server (`addMovement`, `dash`, `moveRoutes`…) moves this player. Its client follows the
+   * positions of the server instead of predicting them. Read-only to game code; transient and never persisted.
+   */
+  @sync({ persist: false }) serverMovementActive = gameplaySignal(false);
+
   // Store intended movement direction (not synced, only used locally)
   private _intendedDirection: Direction | null = null;
 

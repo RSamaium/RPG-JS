@@ -1,6 +1,6 @@
 import { beforeEach, test, expect, afterEach, describe, vi } from "vitest";
 import { testing, TestingFixture } from "@rpgjs/testing";
-import { defineModule, createModule, Direction } from "@rpgjs/common";
+import { defineModule, createModule, Direction, LinearMove } from "@rpgjs/common";
 import { RpgPlayer, RpgServer, Move } from "../src";
 import { RpgClient } from "../../client/src";
 
@@ -805,5 +805,54 @@ describe('Combat recoil', () => {
     expect(player.knockbackActive()).toBe(false);
     expect(player.directionFixed).toBe(false);
     expect(player.animationFixed).toBe(false);
+  });
+});
+
+// Issue #590: the client predicted the moves of a player that the server was moving
+describe('Movements added by the server', () => {
+  test('the default knockback, dash, path, slide and oscillation can be seen', async () => {
+    const distance = async (move: () => unknown, ticks: number) => {
+      const from = { x: player.x(), y: player.y() };
+      void move();
+      await fixture.nextTickTimes(ticks);
+      const moved = Math.hypot(player.x() - from.x, player.y() - from.y);
+      player.clearMovements();
+      await fixture.nextTickTimes(30);
+      return moved;
+    };
+    expect(await distance(() => player.knockback({ x: 1, y: 0 }), 20)).toBeGreaterThan(30);
+    expect(await distance(() => player.dash({ x: 1, y: 0 }), 14)).toBeGreaterThan(30);
+    expect(await distance(() => player.followPath([{ x: player.x() + 500, y: player.y() }]), 30)).toBeGreaterThan(50);
+    expect(await distance(() => player.oscillate({ x: 1, y: 0 }), 30)).toBeGreaterThan(20);
+    expect(await distance(() => player.applyIceMovement({ x: 1, y: 0 }), 60)).toBeGreaterThan(10);
+  });
+
+  test('own the position until they finish, whatever the player presses', async () => {
+    const map = player.getCurrentMap()!;
+    const { x, y } = { x: player.x(), y: player.y() };
+    player.lastProcessedInputTs = Date.now() - 200;
+    const push = player.addMovement(new LinearMove({ x: 0, y: 150 }, 0.5));
+    expect(player.serverMovementActive()).toBe(true);
+    await map.onInput(player, { input: Direction.Right, frame: 1, timestamp: Date.now() });
+    expect(player.pendingInputs).toHaveLength(0);
+    await fixture.waitUntil(push);
+    await fixture.nextTick();
+    expect(player.serverMovementActive()).toBe(false);
+    expect(player.x()).toBe(x);
+    expect(player.y() - y).toBeGreaterThan(60);
+    expect(player._lastFramePositions).toBeNull();
+  });
+
+  test('end the phase when they are removed, and only with the last one', async () => {
+    const first = new LinearMove({ x: 50, y: 0 });
+    const second = new LinearMove({ x: 0, y: 50 });
+    void player.addMovement(first);
+    void player.addMovement(second);
+    player.removeMovement(first);
+    await fixture.nextTick();
+    expect(player.serverMovementActive()).toBe(true);
+    player.clearMovements();
+    await fixture.nextTick();
+    expect(player.serverMovementActive()).toBe(false);
   });
 });

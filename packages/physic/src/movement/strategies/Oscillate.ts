@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertFiniteNumber, assertVector } from '../validate';
 
 /**
  * Oscillates an entity around its initial position using different wave patterns.
@@ -29,6 +30,9 @@ export class Oscillate implements MovementStrategy {
     private readonly type: 'linear' | 'sine' | 'circular' = 'sine',
     private readonly duration?: number,
   ) {
+    assertVector('Oscillate', 'direction', direction);
+    assertFiniteNumber('Oscillate', 'amplitude', amplitude);
+    assertFiniteNumber('Oscillate', 'period', period);
     const magnitude = Math.hypot(direction.x, direction.y);
     this.direction = magnitude > 0
       ? { x: direction.x / magnitude, y: direction.y / magnitude }

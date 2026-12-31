@@ -392,7 +392,7 @@
 
   const particleSettings = client.particleSettings;
 
-  const canControls = () => isMe() && getCanMoveValue(sprite) && !sprite.knockbackActive()
+  const canControls = () => isMe() && getCanMoveValue(sprite) && !sprite.knockbackActive() && !sprite.serverMovementActive()
   const keyboardControls = client.globalConfig.keyboardControls;
   const movementBindings = movementPreferences(client).bindings;
   const activeDirectionKeys = new Map();
@@ -781,16 +781,19 @@
   const remoteSmoothingX = new RemoteSmoothing(remoteSmoothingOptions);
   const remoteSmoothingY = new RemoteSmoothing(remoteSmoothingOptions);
 
+  // The player on this screen follows the server during a movement it did not predict
+  const followsServer = () => sprite.knockbackActive() || (isMe() && sprite.serverMovementActive());
+
   const xSubscription = x.observable.subscribe((value) => {
     const now = Date.now();
-    const recoil = recoilSmoothing.duration(sprite.knockbackActive(), smoothX(), value, now);
+    const recoil = recoilSmoothing.duration(followsServer(), smoothX(), value, now);
     const remote = isMe() ? 0 : remoteSmoothingX.duration(smoothX(), value, now);
     smoothX.set(value, { duration: recoil || remote });
   });
 
   const ySubscription = y.observable.subscribe((value) => {
     const now = Date.now();
-    const recoil = recoilSmoothing.duration(sprite.knockbackActive(), smoothY(), value, now);
+    const recoil = recoilSmoothing.duration(followsServer(), smoothY(), value, now);
     const remote = isMe() ? 0 : remoteSmoothingY.duration(smoothY(), value, now);
     smoothY.set(value, { duration: recoil || remote });
   });
@@ -1381,6 +1384,7 @@
   const animationMovementSubscription = combineLatest([
     animationChange$, moving$, sprite.animationPlayback.observable,
     sprite._animationFixed.observable, sprite._canMove.observable, sprite.knockbackActive.observable,
+    sprite.serverMovementActive.observable,
   ]).subscribe(([curr, isMoving, playback]) => {
     isMovingOnScreen = isMoving;
     realAnimationName.set(resolveCharacterAnimation(
@@ -1390,6 +1394,7 @@
 
   const resumeWalkSubscriptions = [
     sprite.knockbackActive,
+    sprite.serverMovementActive,
     sprite._canMove,
     sprite._animationFixed,
     sprite.animationIsPlaying,

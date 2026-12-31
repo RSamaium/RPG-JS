@@ -27,6 +27,34 @@ describe('Movement strategies', () => {
     engine = new PhysicsEngine({ timeStep: 1 / 60 });
   });
 
+  // Issue #590: a wrong argument made the position of the body NaN, without any error
+  describe('wrong arguments', () => {
+    const wrong = (value: unknown) => value as any;
+
+    it('refuses a velocity, a direction or a speed that is not finite', () => {
+      expect(() => new LinearMove(wrong(5), 0)).toThrow(/LinearMove: velocity must be \{ x, y \}.*received 5/);
+      expect(() => new LinearMove({ x: NaN, y: 0 })).toThrow(/received \{ x: NaN, y: 0 \}/);
+      expect(() => new LinearMove({ x: 1, y: 0 }, NaN)).toThrow(/number of seconds/);
+      expect(() => new Dash(wrong({ x: 1, y: 0 }), wrong(8), 0.2)).toThrow(/Dash: speed/);
+      expect(() => new Knockback(wrong(undefined), 5, 0.2)).toThrow(/Knockback: direction/);
+      expect(() => new IceMovement({ x: 1, y: 0 }, Infinity)).toThrow(/IceMovement: maxSpeed/);
+      expect(() => new Oscillate({ x: 1, y: 0 }, NaN, 2)).toThrow(/Oscillate: amplitude/);
+      expect(() => new PathFollow([{ x: 0, y: 0 }], NaN)).toThrow(/PathFollow: speed/);
+    });
+
+    it('ignores the wrong velocity of a custom strategy, and reports it once', () => {
+      const report = vi.spyOn(console, 'error').mockImplementation(() => {});
+      const entity = engine.createEntity({ position: { x: 10, y: 20 }, radius: 5, mass: 1 });
+      const body = createBody(entity);
+      body.setVelocity({ x: NaN, y: 0 });
+      body.setVelocity(wrong(5));
+      engine.step();
+      expect([entity.position.x, entity.position.y]).toEqual([10, 20]);
+      expect(report).toHaveBeenCalledTimes(1);
+      report.mockRestore();
+    });
+  });
+
   describe('LinearMove', () => {
     it('applies constant velocity', () => {
       const entity = engine.createEntity({

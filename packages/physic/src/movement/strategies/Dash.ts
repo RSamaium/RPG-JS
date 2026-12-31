@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertDuration, assertFiniteNumber, assertVector } from '../validate';
 
 /**
  * Applies a burst of velocity during a fixed duration.
@@ -28,6 +29,9 @@ export class Dash implements MovementStrategy {
     direction: { x: number; y: number },
     private readonly duration: number,
   ) {
+    assertFiniteNumber('Dash', 'speed', speed);
+    assertVector('Dash', 'direction', direction);
+    assertDuration('Dash', duration);
     const magnitude = Math.hypot(direction.x, direction.y);
     this.direction = magnitude > 0
       ? { x: direction.x / magnitude, y: direction.y / magnitude }

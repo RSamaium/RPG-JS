@@ -55,6 +55,13 @@ Add a movement strategy to this entity
 Returns a Promise that resolves when the movement completes (when `isFinished()` returns true).
 If the strategy doesn't implement `isFinished()`, the Promise resolves immediately.
 
+Strategies take pixels per second and **seconds**. The speed of a character is limited to
+50 times its `speed` (at least 200 pixels per second).
+
+On a player, the movement owns the position until it finishes or is removed: the client follows
+the server and the directions the player presses are ignored. Remove a movement without duration
+with `removeMovement()` or `clearMovements()`.
+
 - Source: `packages/server/src/Player/MoveManager.ts`
 - Kind: `method`
 - Defined in: `WithMoveManagerClass`
@@ -77,15 +84,15 @@ Promise that resolves when the movement completes
 ### Examples
 
 ```ts
-// Fire and forget
-player.addMovement(new LinearMove({ x: 1, y: 0 }, 200));
+// Fire and forget: 100 pixels per second to the right, for 0.5 second
+player.addMovement(new LinearMove({ x: 100, y: 0 }, 0.5));
 
-// Wait for completion
-await player.addMovement(new Dash(10, { x: 1, y: 0 }, 200));
+// Wait for completion: 200 pixels per second for 0.2 second
+await player.addMovement(new Dash(200, { x: 1, y: 0 }, 0.2));
 console.log('Dash completed!');
 
 // With callbacks
-await player.addMovement(new Knockback({ x: -1, y: 0 }, 5, 300), {
+await player.addMovement(new Knockback({ x: -1, y: 0 }, 200, 0.3), {
   onStart: () => console.log('Knockback started'),
   onComplete: () => console.log('Knockback completed')
 });
@@ -138,7 +145,8 @@ Simulates slippery surface physics where the entity accelerates gradually
 and has difficulty stopping. The maximum speed is based on the player's
 base speed multiplied by a speed factor.
 
-With default speed=4 and factor=1: maxSpeed = 4 (same as original default)
+The result is in pixels per second: with the default speed (4), 50 gives 200, the speed of a walk.
+The slide has no end: stop it with `clearMovements()`.
 
 - Source: `packages/server/src/Player/MoveManager.ts`
 - Kind: `method`
@@ -161,8 +169,8 @@ applyIceMovement(direction: { x: number, y: number }, speedFactor?: number): voi
 // Normal ice physics
 player.applyIceMovement({ x: 1, y: 0 });
 
-// Fast ice sliding
-player.applyIceMovement({ x: 0, y: 1 }, 1.5);
+// Slower slide
+player.applyIceMovement({ x: 0, y: 1 }, 30);
 ```
 
 ## applyIceMovement
@@ -275,9 +283,8 @@ Perform a dash movement in the specified direction
 
 Creates a burst of velocity for a fixed duration. The total speed is calculated
 by adding the player's base speed (`this.speed`) to the additional dash speed.
-This ensures faster players also dash faster proportionally.
-
-With default speed=4 and additionalSpeed=4: total = 8 (same as original default)
+Speeds are in pixels per second. The total is limited to 50 times the `speed` of the player
+(at least 200 pixels per second).
 
 - Source: `packages/server/src/Player/MoveManager.ts`
 - Kind: `method`
@@ -307,7 +314,7 @@ Promise that resolves when the dash completes
 await player.dash({ x: 1, y: 0 });
 
 // Powerful dash with callbacks
-await player.dash({ x: 0, y: -1 }, 12, 300, {
+await player.dash({ x: 0, y: -1 }, 200, 300, {
   onStart: () => console.log('Dash started!'),
   onComplete: () => console.log('Dash finished!')
 });
@@ -363,7 +370,7 @@ Makes the entity move through a list of positions at a speed calculated
 from the player's base speed. The `speedMultiplier` allows adjusting
 the travel speed relative to the player's normal movement speed.
 
-With default speed=4 and multiplier=0.5: speed = 2 (same as original default)
+The result is in pixels per second: with the default speed (4), 50 gives 200, the speed of a walk.
 
 - Source: `packages/server/src/Player/MoveManager.ts`
 - Kind: `method`
@@ -390,10 +397,10 @@ const patrol = [
   { x: 200, y: 100 },
   { x: 200, y: 200 }
 ];
-player.followPath(patrol, 1, true); // Loop at full speed
+player.followPath(patrol, 50, true); // Loop at the speed of a walk
 
 // Slow walk through waypoints
-player.followPath(waypoints, 0.25, false);
+player.followPath(waypoints, 15, false);
 ```
 
 ## followPath
@@ -545,11 +552,11 @@ Promise that resolves when the knockback completes or is cancelled
 
 ```ts
 // Simple knockback (await is optional)
-await player.knockback({ x: 1, y: 0 }, 5, 300);
+await player.knockback({ x: 1, y: 0 }, 200, 300);
 
 // Overlapping knockbacks: flags are restored only after the last one ends
-player.knockback({ x: -1, y: 0 }, 5, 300);
-player.knockback({ x: 0, y: 1 }, 3, 200);
+player.knockback({ x: -1, y: 0 }, 200, 300);
+player.knockback({ x: 0, y: 1 }, 100, 200);
 
 // Cancellation (e.g. map change) will still restore fixed flags
 // even if the underlying movement strategy promise is never resolved.
@@ -559,7 +566,6 @@ player.knockback({ x: 0, y: 1 }, 3, 200);
 
 Apply knockback effect in the specified direction
 
-The force is scaled by the player's base speed for consistent behavior.
 Returns a Promise that resolves when the knockback completes.
 
 - Source: `packages/server/src/Player/MoveManager.ts`
@@ -720,10 +726,10 @@ oscillate(direction: { x: number, y: number }, amplitude?: number, period?: numb
 
 ```ts
 // Horizontal oscillation
-player.oscillate({ x: 1, y: 0 }, 100, 3000);
+player.oscillate({ x: 1, y: 0 }, 50, 3);
 
 // Diagonal bobbing motion
-player.oscillate({ x: 1, y: 1 }, 30, 1000);
+player.oscillate({ x: 1, y: 1 }, 20, 1);
 ```
 
 ## oscillate
@@ -1022,5 +1028,5 @@ class MyPlayer extends WithMoveManager(BasePlayer) {
 
 const player = new MyPlayer();
 player.moveTo({ x: 100, y: 100 });
-player.dash({ x: 1, y: 0 }, 8, 200);
+player.dash({ x: 1, y: 0 }, 200, 200);
 ```

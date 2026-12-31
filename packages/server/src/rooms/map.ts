@@ -1358,7 +1358,7 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
    */
   @Action('move')
   async onInput(player: RpgPlayer, input: any) {
-    if (player.knockbackActive()) return;
+    if (player.knockbackActive() || player.serverMovementActive()) return;
 
     const lastAckedFrame = this.inputProcessor.getLastAckedFrame(player);
     const now = Date.now();
@@ -1941,7 +1941,10 @@ export class RpgMap extends RpgCommonMap<RpgPlayer> {
   private async runServerTick(deltaMs: number): Promise<number> {
     return this.runFixedTicksAsync(deltaMs, {
       beforeStep: () => this.inputProcessor.processPendingInputsForTick(),
-      afterStep: (tick) => this.inputProcessor.captureProcessedInputPositions(tick),
+      afterStep: (tick) => {
+        this.inputProcessor.captureProcessedInputPositions(tick);
+        this.inputProcessor.refreshServerMovements();
+      },
     });
   }
 

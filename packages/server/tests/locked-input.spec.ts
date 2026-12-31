@@ -10,6 +10,7 @@ const setup = () => {
     canMove: true,
     isConnected: () => true,
     knockbackActive: () => false,
+    serverMovementActive: () => false,
     pendingInputs: [],
     lastProcessedInputTs: 0,
     lastProcessedClientInputTs: 0,

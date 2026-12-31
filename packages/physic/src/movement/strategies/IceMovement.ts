@@ -1,4 +1,5 @@
 import { MovementBody, MovementStrategy } from '../MovementStrategy';
+import { assertFiniteNumber, assertVector } from '../validate';
 
 /**
  * Simulates slippery movement with gradual acceleration and deceleration.
@@ -33,6 +34,9 @@ export class IceMovement implements MovementStrategy {
     private readonly duration?: number,
     initialVelocity: { x: number; y: number } = { x: 0, y: 0 },
   ) {
+    assertVector('IceMovement', 'direction', direction);
+    assertFiniteNumber('IceMovement', 'maxSpeed', maxSpeed);
+    assertVector('IceMovement', 'initialVelocity', initialVelocity);
     this.currentVelocity = { x: initialVelocity.x, y: initialVelocity.y };
     const magnitude = Math.hypot(direction.x, direction.y);
     this.targetDirection = magnitude > 0

@@ -20,36 +20,60 @@ The movement system is built around the **Strategy Pattern**, separating movemen
 
 ```
 ┌─────────────────┐       ┌───────────────────┐         ┌───────────────┐
-│ Game Logic /    │ uses  │ MovementStrategy  │ applies │ Matter.js     │
-│ Input / AI      │──────▶│ (calculates dx,dy)│─────────▶ Physics       │
+│ Game Logic /    │ uses  │ MovementStrategy  │ applies │ @rpgjs/physic │
+│ Input / AI      │──────▶│ (sets a velocity) │─────────▶ (velocity)    │
 └─────────────────┘       └───────────────────┘         └───────────────┘
 ```
 
 ## Using the Movement System
 
-The movement system can be used in two ways:
+Call the methods of the player (or of an event) from a hook:
 
 ```typescript
-import { RpgPlayer, type RpgServer } from "@rpgjs/server";
-import { 
-  LinearMove, 
-  Dash, 
-  Knockback, 
-  PathFollow, 
-  Oscillate,
-  SeekAvoid,
-  ProjectileType 
-} from "@rpgjs/common";
+import { defineModule } from "@rpgjs/common";
+import { type RpgPlayer, type RpgServer } from "@rpgjs/server";
 
-// In hooks or player events
 export default defineModule<RpgServer>({
-  onInput(player: RpgPlayer, { input }) {
-    if (input.includes('action')) {
-      player.knockback({ x: -1, y: 0 }, 5, 300);
+  player: {
+    onInput(player: RpgPlayer, { action }) {
+      if (action === 'action') {
+        // 200 pixels per second, for 300 milliseconds
+        player.knockback({ x: -1, y: 0 }, 200, 300);
+      }
     }
   }
 })
 ```
+
+### Units
+
+Speeds are in **pixels per second**. With the default `speed` (4), a character walks at 200 pixels per second at most.
+A speed under 20 can hardly be seen.
+
+| | Speed | Time |
+| --- | --- | --- |
+| `new LinearMove(velocity, duration)`, `new Dash(speed, direction, duration)`, `new Knockback(direction, speed, duration)` and the other strategies | pixels per second | **seconds** |
+| `player.knockback(direction, force, duration)` | `force`: pixels per second | milliseconds |
+| `player.dash(direction, additionalSpeed, duration)` | `additionalSpeed`: pixels per second, added to `player.speed` | milliseconds |
+| `player.followPath(waypoints, speedMultiplier)`, `player.applyIceMovement(direction, speedFactor)`, `player.shootProjectile(type, direction, speedFactor)` | multiplied by `player.speed`: 50 is the speed of a walk | |
+| `player.oscillate(direction, amplitude, period)` | `amplitude`: pixels | `period`: **seconds** |
+
+The physics limits the speed of a character to 50 times its `speed`, and at least 200 pixels per second. A higher
+value has no effect: raise `player.speed` to go faster.
+
+A velocity is always an object: `new LinearMove(5, 0, 1000)` throws an error, because `velocity` must be `{ x, y }`.
+
+### Movements of a player
+
+A movement added to a player owns its position until it finishes or is removed. The client follows the positions of
+the server instead of predicting them, and the directions the player presses are ignored. A direction still held at the
+end makes the player walk again.
+
+A movement without duration never gives the control back: remove it with `player.removeMovement(strategy)` or
+`player.clearMovements()`.
+
+`player.serverMovementActive()` is `true` during this phase. Game code may read it, not write it. `player.moveTo()` is
+not concerned: a direction pressed by the player ends it.
 
 ### Interrupting client-predicted movement
 
@@ -94,18 +118,18 @@ import {
   IceMovement,
   ProjectileMovement,
   ProjectileType,
-  MovementStrategy 
+  type MovementStrategy 
 } from "@rpgjs/common";
 ```
 
 #### Managing Movement Strategies
 
 ```typescript
-// Add a custom movement strategy
-player.addMovement(new LinearMove(5, 0, 1000));
+// Add a movement strategy: 100 pixels per second to the right, for 1 second
+player.addMovement(new LinearMove({ x: 100, y: 0 }, 1));
 
 // Remove a specific movement
-const dashMove = new Dash(8, { x: 1, y: 0 }, 200);
+const dashMove = new Dash(200, { x: 1, y: 0 }, 0.2);
 player.addMovement(dashMove);
 player.removeMovement(dashMove);
 
@@ -129,11 +153,11 @@ console.log(`Player has ${movements.length} active movements`);
 Constant velocity movement in a specified direction.
 
 ```typescript
-// Move right at 5 pixels per frame for 1 second
-player.addMovement(new LinearMove(5, 0, 1000));
+// Move right at 100 pixels per second, for 1 second
+player.addMovement(new LinearMove({ x: 100, y: 0 }, 1));
 
-// Move diagonally indefinitely
-player.addMovement(new LinearMove(3, 3));
+// Move diagonally, until the movement is removed
+player.addMovement(new LinearMove({ x: 60, y: 60 }));
 ```
 
 ### 2. Dash Movement
@@ -141,11 +165,11 @@ player.addMovement(new LinearMove(3, 3));
 Quick burst of speed in a direction for a limited time.
 
 ```typescript
-// Dash right for 200ms at speed 8
-player.dash({ x: 1, y: 0 }, 8, 200);
+// Dash right for 200 milliseconds
+player.dash({ x: 1, y: 0 });
 
-// Dash diagonally with custom parameters
-player.dash({ x: 0.7, y: 0.7 }, 12, 300);
+// Dash diagonally, 200 pixels per second more than `speed`, for 300 milliseconds
+player.dash({ x: 0.7, y: 0.7 }, 200, 300);
 ```
 
 ### 3. Knockback Effect
@@ -154,10 +178,10 @@ Push effect that gradually decreases over time.
 
 ```typescript
 // Knockback from explosion
-player.knockback({ x: -1, y: 0 }, 8, 400);
+player.knockback({ x: -1, y: 0 }, 200, 400);
 
 // Light knockback from attack
-player.knockback(attackDirection, 3, 200);
+player.knockback(attackDirection, 80, 200);
 ```
 
 Recoil owns movement for its duration. Directional input received during the
@@ -191,11 +215,11 @@ const patrolPoints = [
   { x: 100, y: 300 }
 ];
 
-// Follow path once
-player.followPath(patrolPoints, 3);
+// Follow path once, at the speed of a walk
+event.followPath(patrolPoints, 50);
 
-// Loop patrol indefinitely
-player.followPath(patrolPoints, 3, true);
+// Loop patrol indefinitely, slower
+event.followPath(patrolPoints, 20, true);
 ```
 
 ### 5. Oscillation
@@ -203,14 +227,14 @@ player.followPath(patrolPoints, 3, true);
 Back-and-forth movement patterns.
 
 ```typescript
-// Horizontal oscillation
-player.oscillate({ x: 1, y: 0 }, 100, 3000);
+// Horizontal oscillation: 50 pixels on each side, in 3 seconds
+event.oscillate({ x: 1, y: 0 }, 50, 3);
 
 // Vertical oscillation
-player.oscillate({ x: 0, y: 1 }, 50, 2000);
+event.oscillate({ x: 0, y: 1 }, 30, 2);
 
 // Circular oscillation
-player.oscillate({ x: 1, y: 0 }, 100, 4000, 'circular');
+event.addMovement(new Oscillate({ x: 1, y: 0 }, 50, 4, 'circular'));
 ```
 
 ### 6. AI Target Seeking
@@ -236,11 +260,82 @@ player.stopMoveTo();
 Slippery surface physics with gradual acceleration and inertia.
 
 ```typescript
-// Apply ice physics when on ice terrain
-if (onIceTerrain) {
-  player.applyIceMovement(inputDirection, 5);
-}
+// Slide to the right, up to the speed of a walk
+player.applyIceMovement({ x: 1, y: 0 }, 50);
+
+// Stop the slide
+player.clearMovements();
 ```
+
+#### Example: a slippery floor
+
+The player slides in the direction it had when it stepped on the ice, until it leaves the ice or meets an obstacle.
+Here the ice is a rectangle of the map, in pixels:
+
+```typescript
+import { defineModule, Direction, type MovementBody, type MovementStrategy } from "@rpgjs/common";
+import { type RpgPlayer, type RpgServer } from "@rpgjs/server";
+
+const VECTORS = {
+  [Direction.Up]: { x: 0, y: -1 },
+  [Direction.Down]: { x: 0, y: 1 },
+  [Direction.Left]: { x: -1, y: 0 },
+  [Direction.Right]: { x: 1, y: 0 },
+};
+
+class Slide implements MovementStrategy {
+  private last?: { x: number, y: number };
+  private blockedFor = 0;
+
+  // `speed` is in pixels per second
+  constructor(private direction: { x: number, y: number }, private speed = 180) {}
+
+  update(body: MovementBody, dt: number): void {
+    const { x, y } = body.position;
+    const moved = this.last ? Math.hypot(x - this.last.x, y - this.last.y) : Infinity;
+    this.blockedFor = moved < 0.1 ? this.blockedFor + dt : 0;
+    this.last = { x, y };
+    body.setVelocity({ x: this.direction.x * this.speed, y: this.direction.y * this.speed });
+  }
+
+  // Against an obstacle, the player takes back the control
+  isFinished(): boolean {
+    return this.blockedFor > 0.1;
+  }
+}
+
+const ICE = { x: 380, y: 280, width: 90, height: 90 };
+
+const isOnIce = (player: RpgPlayer) => {
+  const { w, h } = player.hitbox();
+  const x = player.x() + w / 2;
+  const y = player.y() + h / 2;
+  return x >= ICE.x && x < ICE.x + ICE.width && y >= ICE.y && y < ICE.y + ICE.height;
+};
+
+// The slide of each player on the ice
+const slides = new WeakMap<RpgPlayer, Slide>();
+
+export default defineModule<RpgServer>({
+  player: {
+    onMove(player) {
+      const slide = slides.get(player);
+      const onIce = isOnIce(player);
+      if (onIce && !slide) {
+        const next = new Slide(VECTORS[player.direction()]);
+        slides.set(player, next);
+        player.addMovement(next);
+      }
+      else if (!onIce && slide) {
+        slides.delete(player);
+        player.removeMovement(slide);
+      }
+    }
+  }
+})
+```
+
+Use `new IceMovement(direction, 200, 0.9)` instead of `Slide` for a gradual start. It does not stop against an obstacle.
 
 ### 8. Projectile Movement
 
@@ -248,26 +343,22 @@ Ballistic trajectories for projectiles.
 
 ```typescript
 // Shoot arrow (straight line)
-player.shootProjectile(ProjectileType.Straight, { x: 1, y: 0 }, 300);
+player.shootProjectile(ProjectileType.Straight, { x: 1, y: 0 }, 50);
 
 // Throw grenade (arc trajectory)
-player.shootProjectile(ProjectileType.Arc, { x: 0.7, y: 0.7 }, 150);
+player.shootProjectile(ProjectileType.Arc, { x: 0.7, y: 0.7 }, 40);
 
 // Bouncing projectile
-player.shootProjectile(ProjectileType.Bounce, { x: 1, y: 0 }, 100);
+player.shootProjectile(ProjectileType.Bounce, { x: 1, y: 0 }, 30);
 ```
 
 ## Combining Movements
 
 ### Parallel Movements
 
-Multiple movements can be active simultaneously:
-
-```typescript
-// Apply dash and oscillation at the same time
-player.dash({ x: 1, y: 0 }, 8, 200);
-player.oscillate({ x: 0, y: 1 }, 10, 1000);
-```
+Several movements can be active at the same time, but their velocities are not added: each built-in strategy replaces
+the velocity of the body, and the first one added wins. To mix two movements, write a
+[custom strategy](#creating-custom-movement-strategies) that sets the sum.
 
 ### Sequential Movements
 
@@ -278,23 +369,11 @@ import { CompositeMovement, Dash, Knockback } from "@rpgjs/common";
 
 // Create a sequence: dash forward, then knockback
 const sequence = new CompositeMovement('sequence', [
-  new Dash(8, { x: 1, y: 0 }, 200),
-  new Knockback({ x: -0.5, y: 0 }, 3, 300)
+  new Dash(200, { x: 1, y: 0 }, 0.2),
+  new Knockback({ x: -1, y: 0 }, 100, 0.3)
 ]);
 
 player.addMovement(sequence);
-```
-
-### Complex Combinations
-
-```typescript
-// Parallel movement: path following with oscillation
-const complexMovement = new CompositeMovement('parallel', [
-  new PathFollow(waypoints, 2),
-  new Oscillate({ x: 0, y: 1 }, 10, 1000)
-]);
-
-player.addMovement(complexMovement);
 ```
 
 ## Creating Custom Movement Strategies
@@ -304,51 +383,43 @@ player.addMovement(complexMovement);
 Implement the `MovementStrategy` interface:
 
 ```typescript
-import { MovementStrategy } from "@rpgjs/common";
-import * as Matter from 'matter-js';
+import { type MovementBody, type MovementStrategy } from "@rpgjs/common";
 
 class CircularMovement implements MovementStrategy {
-  private elapsed: number = 0;
-  private centerX: number;
-  private centerY: number;
-  
+  private elapsed = 0;
+
   constructor(
-    center: { x: number, y: number },
-    private radius: number = 50,
-    private speed: number = 0.05,
-    private duration?: number
-  ) {
-    this.centerX = center.x;
-    this.centerY = center.y;
+    private center: { x: number, y: number },
+    private radius = 50,      // pixels
+    private period = 4,       // seconds for a full circle
+    private duration?: number // seconds
+  ) {}
+
+  // `dt` is in seconds
+  update(body: MovementBody, dt: number): void {
+    this.elapsed += dt;
+    const angle = (this.elapsed / this.period) * Math.PI * 2;
+    const x = this.center.x + Math.cos(angle) * this.radius;
+    const y = this.center.y + Math.sin(angle) * this.radius;
+
+    // The velocity, in pixels per second, that reaches this point at the end of the step
+    body.setVelocity({ x: (x - body.position.x) / dt, y: (y - body.position.y) / dt });
   }
-  
-  update(body: Matter.Body, dt: number): void {
-    this.elapsed += dt * this.speed;
-    
-    // Calculate circular position
-    const x = this.centerX + Math.cos(this.elapsed) * this.radius;
-    const y = this.centerY + Math.sin(this.elapsed) * this.radius;
-    
-    // Set velocity to reach target position
-    const vx = (x - body.position.x) * 0.1;
-    const vy = (y - body.position.y) * 0.1;
-    
-    Matter.Body.setVelocity(body, { x: vx, y: vy });
-  }
-  
+
   isFinished(): boolean {
     return this.duration !== undefined && this.elapsed >= this.duration;
   }
-  
-  onFinished?(): void {
+
+  onFinished(): void {
     console.log("Circular movement completed");
   }
 }
 
-// Usage
-const center = { x: 200, y: 200 };
-player.addMovement(new CircularMovement(center, 75, 0.03, 5000));
+// Usage: `center` is a position of the center of the character
+event.addMovement(new CircularMovement({ x: 200, y: 200 }, 75, 4, 12));
 ```
+
+A velocity that is not `{ x, y }` with two finite numbers is ignored, and reported once in the console.
 
 ## Best Practices
 
@@ -381,13 +452,13 @@ if (!player.hasActiveMovements()) {
 ```typescript
 switch (gameState) {
   case 'normal':
-    player.addMovement(new LinearMove(vx, vy));
+    player.addMovement(new LinearMove({ x: vx, y: vy }, 0.5));
     break;
   case 'combat':
-    player.dash(direction, 8, 200);
+    player.dash(direction, 200, 200);
     break;
   case 'ice':
-    player.applyIceMovement(direction, 4);
+    player.applyIceMovement(direction, 50);
     break;
 }
 ```
