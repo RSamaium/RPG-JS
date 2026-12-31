@@ -29,7 +29,7 @@ export const DEFAULT_ACTION_BATTLE_OPTIONS: ActionBattleOptions = {
     lockMovement: true,
     lockDurationMs: 350,
     showPreview: true,
-    previewDurationMs: 180,
+    previewDurationMs: 240,
     previewColor: 0xfff3b0,
     previewAccentColor: 0xffffff,
   },

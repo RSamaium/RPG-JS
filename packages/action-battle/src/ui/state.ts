@@ -36,7 +36,7 @@ const defaultAttackPreviewState: ActionBattleAttackPreviewState = {
   id: 0,
   direction: "down",
   startedAt: 0,
-  durationMs: 180,
+  durationMs: 240,
   color: 0xfff3b0,
   accentColor: 0xffffff,
 };

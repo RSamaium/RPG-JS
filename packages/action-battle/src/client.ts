@@ -259,7 +259,7 @@ export const createActionBattleClient = (
     const direction = previewOptions.direction ?? resolveLocalPlayerDirection(entity);
     const durationMs = Math.max(
       1,
-      previewOptions.durationMs ?? normalized.attack?.previewDurationMs ?? 180
+      previewOptions.durationMs ?? normalized.attack?.previewDurationMs ?? 240
     );
     const previewId = startAttackPreview({
       direction,

@@ -205,12 +205,14 @@ provideActionBattle({
     lockMovement: true,
     lockDurationMs: 350,
     showPreview: true,
-    previewDurationMs: 180,
+    previewDurationMs: 240,
     previewColor: 0xfff3b0,
     previewAccentColor: 0xffffff
   }
 });
 ```
+
+The preview is the trail of the blade: an arc that sweeps in front of the hero, in `previewColor` with an edge in `previewAccentColor`, for `previewDurationMs`.
 
 Set `lockMovement` to `false` if you want players to keep moving while
 attacking. The client stops local predicted movement as soon as the action

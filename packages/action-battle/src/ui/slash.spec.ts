@@ -1,0 +1,46 @@
+import { describe, expect, test } from "vitest";
+import { slashShapes } from "./slash";
+
+const blow = (direction: string, progress: number) =>
+  slashShapes({ direction, progress, x: 100, y: 100, radius: 50, color: 0xfff3b0, accentColor: 0xffffff });
+const middle = (points: number[]) => {
+  const mean = (axis: number) => points.filter((_, index) => index % 2 === axis).reduce((sum, value) => sum + value, 0) / (points.length / 2);
+  return { x: mean(0), y: mean(1) };
+};
+
+describe("the slash of a blow on the map", () => {
+  test.each([
+    ["left", -1, 0],
+    ["right", 1, 0],
+    ["up", 0, -1],
+    ["down", 0, 1],
+  ])("is in front of a hero who looks %s", (direction, dx, dy) => {
+    const { x, y } = middle(blow(direction, 0.4)[0]!.points);
+    if (dx) expect((x - 100) * dx).toBeGreaterThan(15);
+    if (dy) expect((y - 100) * dy).toBeGreaterThan(15);
+  });
+
+  test("sweeps from above when seen from the side, on both sides alike", () => {
+    expect(middle(blow("right", 0.08)[0]!.points).y).toBeLessThan(middle(blow("right", 0.9)[0]!.points).y);
+    const left = middle(blow("left", 0.4)[0]!.points);
+    const right = middle(blow("right", 0.4)[0]!.points);
+    expect(left.x - 100).toBeCloseTo(100 - right.x);
+    expect(left.y).toBeCloseTo(right.y);
+  });
+
+  test("is pointed at both ends, and stays within the reach of the blade", () => {
+    const [, blade] = blow("down", 0.4);
+    const { points } = blade!;
+    // The first and the last points of the outer edge meet those of the inner one
+    expect(points.slice(0, 2)).toEqual([expect.closeTo(points.at(-2)!), expect.closeTo(points.at(-1)!)]);
+    for (let index = 0; index < points.length; index += 2) {
+      expect(Math.hypot(points[index]! - 100, points[index + 1]! - 100)).toBeLessThanOrEqual(50.001);
+    }
+  });
+
+  test("fades, then nothing is left", () => {
+    expect(blow("down", 0.95)[1]!.alpha).toBeLessThan(blow("down", 0.4)[1]!.alpha);
+    expect(blow("down", 1)).toEqual([]);
+    expect(blow("down", 0)).toEqual([]);
+  });
+});
