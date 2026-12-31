@@ -176,6 +176,9 @@ export const ENGINE_COVERAGE: Record<"player" | "event" | "map" | "gui" | "mapPr
       z: "$player.z",
     },
     excluded: {
+      "how the client shows and loads the next map, not gameplay: scripts move players with $player.changeMap": [
+        "preloadMap", "transitionOfMap"
+      ],
       "internal to the engine, not gameplay: its life cycle, snapshots and saves, synchronization with the clients, hooks and events of the class, factories of instances, the way the player is linked to a room": [
         "applyDefaultParameters", "applyFrames", "applySnapshot", "buildDefaultSlots", "clientVisual", "createClassInstance",
         "createItemInstance", "createSkillInstance", "createStateInstance", "databaseById", "emit", "events", "execMethod",
@@ -283,6 +286,9 @@ export const ENGINE_COVERAGE: Record<"player" | "event" | "map" | "gui" | "mapPr
       widthPx: "$map.widthPx",
     },
     excluded: {
+      "what the client loads in advance, a matter of comfort and not gameplay": [
+        "exitsFor", "updateExits"
+      ],
       "internal to the engine, not gameplay: its life cycle, ticks, synchronization with the clients, network, input, hooks, saves, and the bookkeeping of events per player": [
         "applyMapOptions", "applySyncToClient", "bindCharacterSignalSync", "buildRuntimeEventId", "clear", "clearAll",
         "clearEventRuntimeMetadata", "clearLightingTransition", "clearPhysic", "clientVisual", "emitPhysicsEntityAdd",

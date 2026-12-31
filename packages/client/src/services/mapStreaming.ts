@@ -12,7 +12,7 @@ import {
   type RpgProvider,
 } from "@rpgjs/common";
 import { AbstractWebsocket, WebSocketToken } from "./AbstractSocket";
-import { LoadMapToken, type MapData, type LoadMapOptions } from "./loadMap";
+import { LoadMapToken, type MapData, type LoadMapOptions, type PreloadMap } from "./loadMap";
 import { UpdateMapService, UpdateMapToken } from "@rpgjs/common";
 
 export interface ClientMapStreamingAdapter<TManifestData = unknown, TChunkData = unknown, TState = unknown> {
@@ -35,6 +35,8 @@ export interface ClientMapStreamingOptions<TManifestData = unknown, TChunkData =
   adapter: ClientMapStreamingAdapter<TManifestData, TChunkData, TState>;
   /** Optional direct loader used only by standalone RPG mode. */
   directLoad?: LoadMapOptions;
+  /** Loads the pictures of a map in advance. In MMORPG mode, it may only read what the client is allowed to know. */
+  preload?: PreloadMap;
   /** Maximum wait for the initial authoritative manifest. Defaults to 10 seconds. */
   timeoutMs?: number;
 }
@@ -319,6 +321,10 @@ class MapStreamingLoadMapService<TManifestData, TChunkData, TState> {
     this.updateMap ??= inject<UpdateMapService>(this.context as Context, UpdateMapToken);
     await this.updateMap.update(map);
     return map;
+  }
+
+  preload(mapId: string): Promise<void> | undefined {
+    return this.options.preload?.(mapId.replace(/^map-/, ""));
   }
 
   /**

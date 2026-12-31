@@ -1,4 +1,4 @@
-import type { AttackStyle, Rewards, SkillKind, Stats, TargetScope } from "./types";
+import type { AttackStyle, BattleTransition, Rewards, SkillKind, Stats, TargetScope } from "./types";
 
 /**
  * Typed helpers for battle data in the RPGJS database. They return the record
@@ -264,6 +264,8 @@ export interface TroopBattleData {
   enemies: string[];
   /** Backdrop id (client option `backdrops`). */
   background?: string;
+  /** How the client goes to this battle, and back: `{ enter: "shatter", exit: "fade" }` for a boss. */
+  transition?: BattleTransition;
   /** Music id played during the battle. */
   bgm?: string;
   /** Music id played when the heroes win, instead of the small victory jingle. */

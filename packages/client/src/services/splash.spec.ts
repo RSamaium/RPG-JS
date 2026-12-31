@@ -4,6 +4,7 @@ import {
   dismissStartupSplash,
   hasStartupSplash,
   setStartupSplashLabel,
+  setStartupSplashProgress,
 } from "./splash";
 
 const mountSplash = () => {
@@ -28,6 +29,14 @@ describe("startup splash", () => {
     const splash = mountSplash();
     setStartupSplashLabel("Loading area…");
     expect(splash.querySelector("[data-rpg-splash-label]")!.textContent).toBe("Loading area…");
+  });
+
+  test("fills the bar", () => {
+    expect(() => setStartupSplashProgress(0.4)).not.toThrow();
+    const splash = mountSplash();
+    setStartupSplashProgress(0.4);
+    expect(splash.style.getPropertyValue("--rpg-splash-progress")).toBe("0.4");
+    expect(splash.dataset.progress).toBe("true");
   });
 
   test("fades out, then removes the splash", () => {

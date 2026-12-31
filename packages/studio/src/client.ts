@@ -459,6 +459,9 @@ export default (config: StudioGameModuleConfig) => {
         const engine = inject(RpgClientEngine) as RpgClientEngineWithConfig;
         const hasPreviousMap = Boolean(engine.scene.data?.());
         beginStudioMapLoading();
+        // The game chose a transition: it already covers the screen, and reveals the map once `onAfterLoading` is done.
+        if (engine.sceneTransitions?.running) return;
+        void engine.sceneTransitions?.showGuis(false, ["studio-loading"]);
         await new Promise<void>((resolve) => {
           let completed = false;
           const complete = () => {
@@ -468,14 +471,17 @@ export default (config: StudioGameModuleConfig) => {
             resolve();
           };
           const fallbackTimer = setTimeout(complete, hasPreviousMap ? 500 : 100);
-          gui.display("fade", {
+          gui.display("studio-loading", {
             fadeTrigger,
             coverDuration: hasPreviousMap ? 120 : 0,
             duration: 180,
-            loaderDelay: hasPreviousMap ? 250 : 0,
+            loaderDelay: hasPreviousMap ? 400 : 0,
             maxAssetWait: 1_200,
-            loadingText: engine.t("rpg.transition.loading"),
             onCovered: complete,
+            onReveal: () => {
+              engine.sceneLoading?.finish();
+              void engine.sceneTransitions?.showGuis(true);
+            },
             onRevealed: () => {
               if (engine.globalConfig.menus?.hud?.enabled !== false) {
                 displayStudioHudOnce(gui, engine);
@@ -485,6 +491,7 @@ export default (config: StudioGameModuleConfig) => {
         });
       },
       onAfterLoading: async (scene) => {
+        const gui = inject(RpgGui);
         const engine = inject(RpgClientEngine) as RpgClientEngineWithConfig;
         engine.scene.clearLocalWeather?.();
         const player = engine.scene.getCurrentPlayer?.();
@@ -497,6 +504,14 @@ export default (config: StudioGameModuleConfig) => {
         // The map is ready: wait only a moment for the background media still loading.
         await waitForStudioMediaPreload();
         await new Promise<void>((resolve) => requestAnimationFrame(() => resolve()));
+        if (engine.sceneTransitions?.running) {
+          // The player left while the loading screen of the previous map was still there.
+          if (gui.isDisplaying("studio-loading")) gui.hide("studio-loading");
+          void engine.sceneTransitions.finished().then(() => {
+            if (engine.globalConfig.menus?.hud?.enabled !== false) displayStudioHudOnce(gui, engine);
+          });
+          return;
+        }
         fadeTrigger.start();
       },
     },
@@ -518,7 +533,7 @@ export default (config: StudioGameModuleConfig) => {
         },
       },
       {
-        id: "fade",
+        id: "studio-loading",
         component: FadeComponent,
       },
     ],

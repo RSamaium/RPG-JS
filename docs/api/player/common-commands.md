@@ -38,10 +38,12 @@ Core server-side player commands defined on the main Player class.
 - [playSound](#playsound)
 - [position](#position)
 - [position](#position)
+- [preloadMap](#preloadmap)
 - [prepareSnapshotForObjectLoad](#preparesnapshotforobjectload)
 - [Remove listeners of the client event](#remove-listeners-of-the-client-event)
 - [room](#room)
 - [Run Sync Changes](#run-sync-changes)
+- [runHook](#runhook)
 - [save](#save)
 - [setAnimation](#setanimation)
 - [setGraphicAnimation](#setgraphicanimation)
@@ -233,13 +235,14 @@ Change the map for this player
 ### Signature
 
 ```ts
-changeMap(mapId: string, positions?: { x: number; y: number; z?: number } | string): Promise<boolean>
+changeMap(mapId: string, positions?: { x: number; y: number; z?: number } | string, options?: RpgSceneChangeOptions): Promise<boolean>
 ```
 
 ### Parameters
 
 - `mapId`: `string`
 - `positions?`: `{ x: number; y: number; z?: number } | string`
+- `options?`: `RpgSceneChangeOptions`
 
 ### Returns
 
@@ -256,6 +259,9 @@ await player.changeMap("dungeon", "entrance");
 
 // Change player to map "town" at the Tiled "start" position, if present
 await player.changeMap("town");
+
+// Choose the visual transition (standalone and MMORPG)
+await player.changeMap("cave", "entrance", { transition: { id: "iris", duration: 800 } });
 ```
 
 ## changeRoom
@@ -273,12 +279,13 @@ mount. Clients cannot select a destination on their own.
 ### Signature
 
 ```ts
-player.changeRoom(target)
+player.changeRoom(target, options)
 ```
 
 ### Parameters
 
 - `target`: `RpgRoomTarget`
+- `options?`: `RpgSceneChangeOptions`
 
 ### Returns
 
@@ -290,7 +297,7 @@ player.changeRoom(target)
 await player.changeRoom({
   kind: "battle",
   params: { id: "encounter-42" },
-})
+}, { transition: "shatter" })
 ```
 
 ## clientVisual
@@ -940,6 +947,39 @@ when the player is currently attached to a map.
 position
 ```
 
+## preloadMap
+
+Ask the client to load the files of a map in advance, for a trip that no `leadsTo` announces: a teleport at the end
+of a dialog, or a cutscene. The player stays where they are. The client loads one map at a time, once the current
+one is complete, and skips it when the player asked the browser to save data.
+
+Works in standalone and MMORPG modes.
+
+- Source: `packages/server/src/Player/Player.ts`
+- Kind: `method`
+- Member of: `Player`
+- Defined in: `RpgPlayer`
+
+### Signature
+
+```ts
+player.preloadMap(mapId)
+```
+
+### Parameters
+
+- `mapId`: `string`
+
+### Examples
+
+```ts
+async onAction(player) {
+  player.preloadMap("castle")
+  await player.showText("Hold on, the carriage leaves...")
+  await player.changeMap("castle", "gate")
+}
+```
+
 ## prepareSnapshotForObjectLoad
 
 Preserve runtime signals while preparing serialized player data for loading.
@@ -1015,6 +1055,42 @@ The method calls the `onChanges` method on events and synchronizes all map data 
 
 ```ts
 player.syncChanges()
+```
+
+## runHook
+
+Run a hook without letting its failure escape.
+
+Same as `execMethod`, but a synchronous throw or a rejected promise of the
+hook (an async `onAction` that throws, for instance) is logged with the hook
+name and the player or event id instead of becoming an unhandled rejection
+that would stop the server. Use it for hooks that are fired and not awaited.
+The returned promise never rejects; it resolves to `undefined` on failure.
+
+- Source: `packages/server/src/Player/Player.ts`
+- Kind: `method`
+- Defined in: `RpgPlayer`
+
+### Signature
+
+```ts
+runHook(method: string, methodData?: unknown[], target?: object): Promise<TResult | undefined>
+```
+
+### Parameters
+
+- `method`: `string`
+- `methodData?`: `unknown[]`
+- `target?`: `object`
+
+### Returns
+
+The hook result, or `undefined` if it failed
+
+### Examples
+
+```ts
+void event.runHook('onAction', [player, action])
 ```
 
 ## save

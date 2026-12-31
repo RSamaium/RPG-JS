@@ -118,6 +118,27 @@ describe("startTurnBattle", () => {
     expect(player.exp).toBeGreaterThan(5);
   });
 
+  it("sends the transition of the battle: the troop wins over the option, field by field", async () => {
+    provideTurnBattleServer({
+      ...catalog,
+      enemies: { goblin: goblin("x") },
+      troops: {
+        duo: { id: "duo", enemies: ["goblin"] },
+        boss: { id: "boss", enemies: ["goblin"], transition: { enter: "swirl" } },
+      },
+      hero: () => ({ battler: "knight" }),
+    });
+    const started = async (troop: string, transition?: any) => {
+      const { player, packets } = fakePlayer();
+      void startTurnBattle(player, troop, { seed: 1, transition });
+      await flush();
+      return packets[0].state.transition;
+    };
+    expect(await started("duo")).toBeUndefined();
+    expect(await started("duo", { enter: "shatter" })).toEqual({ enter: "shatter" });
+    expect(await started("boss", { enter: "shatter", exit: "iris" })).toEqual({ enter: "swirl", exit: "iris" });
+  });
+
   it("reads the native player, plays to victory and commits the outcome", async () => {
     const { player, packets, handlers, gui } = fakePlayer();
     const done = startTurnBattle(player, "duo", { seed: 3 });

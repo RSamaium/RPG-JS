@@ -18,33 +18,13 @@
     color={overlayColor}
   />
   @if (showLoader()) {
-    <Loading
-      x={loaderX}
-      y={loaderY}
-      size={loaderSize}
-      color={loaderColor}
-      speed={220}
-      segments={10}
-      segmentWidth={4}
-      inactiveAlpha={0.25}
-    />
-    @if (loadingText()) {
-      <Text
-        x={centerX}
-        y={loadingTextY}
-        text={loadingText}
-        color={loaderColor}
-        size={14}
-        anchor={[0.5, 0.5]}
-      />
-    }
+    <LoadingComponent() progress={sceneLoading.progress} step={sceneLoading.step} sceneId={sceneLoading.sceneId} width height />
   }
 </Container>
 
 <script>
   import { animatedSignal, computed, effect, mount, on, signal } from "canvasengine";
-  import { dismissStartupSplash, hasStartupSplash, inject, RpgGui } from "@rpgjs/client";
-  import { Loading } from "@canvasengine/presets";
+  import { dismissStartupSplash, hasStartupSplash, inject, RpgClientEngine, RpgGui } from "@rpgjs/client";
   import { waitForGlobalAssets } from "../fade-transition";
 
   const { onFinish, data } = defineProps();
@@ -52,24 +32,17 @@
   const revealDuration = computed(() => data().duration ?? 350);
   const coverDuration = computed(() => data().coverDuration ?? 0);
   const overlayColor = computed(() => data().color ?? "#090d18");
-  const loaderColor = computed(() => data().loaderColor ?? "#ffffff");
-  const loaderSize = computed(() => data().loaderSize ?? 42);
   const loaderDelay = computed(() => data().loaderDelay ?? 250);
   const maxAssetWait = computed(() => data().maxAssetWait ?? 1200);
-  const loadingText = computed(() => data().loadingText ?? "");
   const fadeTrigger = data().fadeTrigger;
   const gui = inject(RpgGui);
+  const { sceneLoading } = inject(RpgClientEngine);
+  const LoadingComponent = sceneLoading.component;
 
   const opacity = animatedSignal(coverDuration() > 0 ? 0 : 1);
   const showLoader = signal(false);
   const width = signal(0);
   const height = signal(0);
-  const centerX = computed(() => width() / 2);
-  const centerY = computed(() => height() / 2);
-  const groupOffset = computed(() => loadingText() ? 16 : 0);
-  const loaderX = computed(() => centerX() - loaderSize());
-  const loaderY = computed(() => centerY() - loaderSize() - groupOffset());
-  const loadingTextY = computed(() => centerY() + loaderSize() + 14);
 
   let loader = null;
   let loaderTimer = null;
@@ -115,12 +88,15 @@
     revealing = true;
     dismissStartupSplash();
     clearLoaderTimer();
+    data().onReveal?.();
+    // The full bar stays long enough to be seen.
+    if (showLoader()) await new Promise((resolve) => setTimeout(resolve, 160));
     showLoader.set(false);
     await opacity.set(0, { duration: Math.max(0, revealDuration()) });
     if (destroyed) return;
     data().onRevealed?.();
     onFinish?.();
-    gui.hide("fade");
+    gui.hide("studio-loading");
   };
 
   const revealSubscription = on(fadeTrigger, () => {

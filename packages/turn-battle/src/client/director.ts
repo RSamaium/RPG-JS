@@ -259,7 +259,8 @@ export class Director {
     void sc.flashScreen(0xffffff, 1, 420);
     sc.showBurst(t("turnBattle.encounter"), 0xffd45c);
     void sc.zoomBlurAt(sc.center.x, sc.center.y, 0.35, 700);
-    const fade = this.clock.tween(380, (k) => sc.reveal.set(k));
+    const shown = sc.reveal() >= 1;
+    const fade = this.clock.tween(380, (k) => { if (!shown) sc.reveal.set(k); });
     const zoom = this.clock.tween(1000, (k) => sc.zoom.set(1.3 - 0.3 * k), ease.outCubic);
     const slides = all.map((b, i) =>
       this.clock.wait(120 + i * 80).then(() => {

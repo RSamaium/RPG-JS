@@ -7,6 +7,7 @@ import {
   ShowAnimationParams,
   Constructor,
   Direction,
+  MAP_PRELOAD_EVENT,
   type WorldMapInfo,
   AttachShapeOptions,
   RpgShape,
@@ -16,6 +17,8 @@ import {
   type RpgContext,
   type RpgReadableSignal,
   type RpgWritableSignal,
+  type RpgSceneChangeOptions,
+  type RpgTransitionOption,
   type RpgRoomDescriptor,
   type RpgRoomTarget,
 } from "@rpgjs/common";
@@ -487,6 +490,7 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
    *
    * @param mapId - The ID of the map to change to
    * @param positions - Optional positions to place the player at
+   * @param options - `transition`: how the client goes to the map. It wins over the `transition` of the map, then over the default of the client
    * @returns A promise that resolves when the map change is complete
    *
    * @example
@@ -499,11 +503,15 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
    *
    * // Change player to map "town" at the Tiled "start" position, if present
    * await player.changeMap("town");
+   *
+   * // Choose the visual transition (standalone and MMORPG)
+   * await player.changeMap("cave", "entrance", { transition: { id: "iris", duration: 800 } });
    * ```
    */
   async changeMap(
     mapId: string,
-    positions?: { x: number; y: number; z?: number } | string
+    positions?: { x: number; y: number; z?: number } | string,
+    options: RpgSceneChangeOptions = {},
   ): Promise<boolean> {
     const descriptor: RpgRoomDescriptor = {
       id: `map-${mapId}`,
@@ -522,6 +530,8 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
     if (positions && typeof positions === 'object') {
       this.pendingMapPosition.set(null);
       if (this.getCurrentMap()) {
+        // The destination is written on the player before the transfer: tell the client not to show it on the map it leaves.
+        this.emit("changeMap:prepare", {});
         await this.teleport(positions)
       }
       else {
@@ -542,6 +552,7 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
       mapId: descriptor.id,
       positions,
       continueMovement: this.continueMovementOnNextMapChange,
+      transition: options.transition ?? await this.transitionOfMap(mapId),
       transferToken: typeof transferToken === "string" ? transferToken : undefined,
     });
     return true;
@@ -554,8 +565,9 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
    * Signe session-transfer token, and tells the client which scene kind to
    * mount. Clients cannot select a destination on their own.
    *
-   * @method player.changeRoom(target)
+   * @method player.changeRoom(target, options)
    * @param target - Registered room kind and values for its path placeholders.
+   * @param options - `transition`: how the client goes to the room. It wins over the `transition` of the room, then over the default of the client.
    * @returns `false` when a hook rejects the transfer; otherwise `true`.
    *
    * @example
@@ -563,14 +575,14 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
    * await player.changeRoom({
    *   kind: "battle",
    *   params: { id: "encounter-42" },
-   * })
+   * }, { transition: "shatter" })
    * ```
    */
-  async changeRoom(target: RpgRoomTarget): Promise<boolean> {
+  async changeRoom(target: RpgRoomTarget, options: RpgSceneChangeOptions = {}): Promise<boolean> {
     if (target.kind === "map" || target.kind === "lobby") {
       throw new Error(`Use changeMap() for RPGJS built-in room kind: ${target.kind}`);
     }
-    return this.transferRoom(target);
+    return this.transferRoom(target, options.transition);
   }
 
   /**
@@ -594,8 +606,21 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
     return this.room as T | null;
   }
 
+  /** The `transition` that the options of a map declare. */
+  private async transitionOfMap(mapId: string): Promise<RpgTransitionOption | undefined> {
+    let maps = this.getCurrentMap()?.maps;
+    if (!maps?.length) {
+      // A lobby or a gameplay room does not hold the options of the maps.
+      const holder: { maps: any[] } = { maps: [] };
+      await lastValueFrom(this.hooks.callHooks("server-maps-load", holder));
+      maps = holder.maps;
+    }
+    return maps.find((map) => map?.id === mapId)?.transition;
+  }
+
   private async transferRoom(
     target: RpgRoomTarget,
+    transition?: RpgTransitionOption,
   ): Promise<boolean> {
     const registry = inject<RpgRoomRegistry>(RpgRoomRegistry, this.context);
     const descriptor = registry.describe(target);
@@ -611,11 +636,38 @@ export class RpgPlayer extends BasicPlayerMixins(RpgCommonPlayer) {
 
     const payload: RpgRoomDescriptor & Record<string, unknown> = {
       ...descriptor,
+      transition: transition ?? registry.transitionOf(target.kind),
       transferToken: typeof transferToken === "string" ? transferToken : undefined,
     };
     if (this.conn) markRoomTransfer(this.conn, transferToken);
     this.emit("changeRoom", payload);
     return true;
+  }
+
+  /**
+   * Ask the client to load the files of a map in advance, for a trip that no `leadsTo` announces: a teleport at the end
+   * of a dialog, or a cutscene. The player stays where they are. The client loads one map at a time, once the current
+   * one is complete, and skips it when the player asked the browser to save data.
+   *
+   * Works in standalone and MMORPG modes.
+   *
+   * @title preloadMap
+   * @method player.preloadMap(mapId)
+   * @param mapId - Id of the map
+   * @returns {void}
+   * @memberof Player
+   *
+   * @example
+   * ```ts
+   * async onAction(player) {
+   *   player.preloadMap("castle")
+   *   await player.showText("Hold on, the carriage leaves...")
+   *   await player.changeMap("castle", "gate")
+   * }
+   * ```
+   */
+  preloadMap(mapId: string): void {
+    this.emit(MAP_PRELOAD_EVENT, { mapId });
   }
 
   async autoChangeMap(nextPosition: Vector2): Promise<boolean> {
@@ -2110,6 +2162,16 @@ export class RpgEvent extends RpgPlayer {
    * ```
    */
   tags: string[] = [];
+
+  /**
+   * Id of the map this event leads to, from the `leadsTo` of the event definition or of `@EventData`. The client may
+   * load that map in advance when the player comes near: it receives the place of the event and the id of the map.
+   *
+   * @title leadsTo
+   * @prop {string} [leadsTo]
+   * @memberof RpgEvent
+   */
+  declare leadsTo?: string;
 
   /**
    * Keeps the event simulated (routes, movements, physics) when no player is near.

@@ -1,6 +1,9 @@
 export * from "./RpgClientEngine";
 export type * from "./RpgClient";
 export * from "./services/standalone";
+export type { RpgLoadingProps, RpgLoadingStep, SceneLoading } from "./services/sceneLoading";
+export type { RpgPreloadCandidate, RpgPreloadNetwork, RpgPreloadOption, RpgPreloadStrategy } from "./services/mapPreloader";
+export type { RpgStartTransitionProps, SceneTransitionPhase } from "./services/sceneTransition";
 export * from "./services/mmorpg";
 export * from "./services/save";
 export * from "./services/splash";

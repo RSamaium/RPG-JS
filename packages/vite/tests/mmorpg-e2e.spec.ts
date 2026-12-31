@@ -22,6 +22,7 @@ import {
   provideClientMapStreaming,
   provideClientModules,
   provideClientScenes,
+  provideLoadMap,
   provideMmorpg,
   RpgClientEngine,
   RpgGui,
@@ -547,6 +548,42 @@ describe("MMORPG end-to-end", () => {
     expect(joined).toEqual(["map1", "map2"]);
     expect(movedPlayer.x()).toBe(200);
     expect(localPlayer.y()).toBe(150);
+  });
+
+  test("goes to another map behind a transition, after loading it in advance", async () => {
+    const server = await startMmorpgServer(defineModule<RpgServer>({
+      maps: [
+        { id: "map1", events: [{ id: "door", x: 160, y: 100, event: { name: "door", leadsTo: "map2" } }] },
+        { id: "map2", transition: { id: "fade", duration: 60 } },
+      ],
+      player: {
+        async onConnected(player) {
+          await player.changeMap("map1", { x: 100, y: 100 });
+        },
+      },
+    } as any) as RpgServer);
+
+    const preload = vi.fn(async (_mapId: string) => {});
+    const engine = await startClient(server.host, {}, [
+      provideLoadMap(async (id) => ({ id, data: {}, component: (() => null) as any, width: 640, height: 480 }), { preload }),
+    ]);
+    const player = await waitFor(() => joinedPlayer("map-map1"), "the server player on map1");
+    await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player on map1");
+    await waitFor(() => preload.mock.calls.length, "the next map loaded in advance");
+    expect(preload).toHaveBeenCalledExactlyOnceWith("map2");
+
+    const opacities: number[] = [];
+    const subscription = inject<RpgGui>(RpgGui).transitionAlpha.observable.subscribe(() => {
+      opacities.push(inject<RpgGui>(RpgGui).transitionAlpha());
+    });
+    await player.changeMap("map2", { x: 200, y: 150 });
+    await waitFor(() => engine.sceneTransitions.running, "the start of the transition");
+    await waitFor(() => !engine.sceneTransitions.running && localPlayerOn(engine, "map-map2")?.x() === 200, "the map shown");
+    subscription.unsubscribe();
+
+    expect(Math.min(...opacities)).toBe(0);
+    expect(opacities.at(-1)).toBe(1);
+    expect(engine.sceneLoading.progress()).toBe(1);
   });
 
   test("draws the picture of a map in a gameplay room from the map room stream", async () => {

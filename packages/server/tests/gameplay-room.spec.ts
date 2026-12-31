@@ -86,6 +86,9 @@ function compileTestMap(mapId: string): MapStreamDefinition {
 @RpgRoom({ kind: "duel", path: "battle-{slug}" })
 class AmbiguousBattleRoom extends RpgGameplayRoom {}
 
+@RpgRoom({ kind: "vault", path: "vault-{id}", transition: { id: "shatter", duration: 900 } })
+class VaultRoom extends RpgGameplayRoom {}
+
 const onDisconnected = vi.fn();
 
 const serverModule = defineModule<RpgServer>({
@@ -136,6 +139,24 @@ describe("custom gameplay rooms", () => {
     expect(() => new RpgRoomRegistry([BattleRoom, BattleRoom])).toThrow("Duplicate RPGJS room kind");
     expect(() => new RpgRoomRegistry([BattleRoom, AmbiguousBattleRoom])).toThrow("Duplicate RPGJS room path");
     expect(() => RpgRoom({ kind: "Invalid Kind", path: "invalid-{id}" })).toThrow("Invalid RPGJS room kind");
+  });
+
+  test("the changeRoom packet carries the transition of the call, else the one of the room", async () => {
+    fixture = await testing(
+      [{ server: serverModule, client: clientModule }],
+      { providers: [provideClientScenes([{ kind: "vault", component: () => h(Container) }])] },
+      { providers: [provideServerRooms([VaultRoom])] },
+    );
+    const client = await fixture.createClient();
+    const packets: any[] = [];
+    (client.client as any).socket.on("changeRoom", (data: any) => packets.push(data));
+    let change = client.waitForRoomChange("vault");
+    await client.player.changeRoom({ kind: "vault", params: { id: "1" } });
+    const player = await change;
+    change = client.waitForRoomChange("vault");
+    await player.changeRoom({ kind: "vault", params: { id: "2" } }, { transition: "swirl" });
+    await change;
+    expect(packets.map((packet) => packet.transition)).toEqual([{ id: "shatter", duration: 900 }, "swirl"]);
   });
 
   test("map room serves its visual stream without hitboxes, and the room names its map", async () => {

@@ -1,3 +1,5 @@
+import type { RpgTransitionOption } from "@rpgjs/common";
+
 /**
  * Battle model shared by server (authoritative rules) and client (presentation).
  * Everything here is plain serialisable data.
@@ -349,6 +351,8 @@ export interface BattleState {
   /** Where the party stands on the stage (the anchor of its column). By default the formation places it on the right. */
   heroesPosition?: StagePosition;
   background?: string;
+  /** How the client goes to this battle, and back to the map. */
+  transition?: BattleTransition;
   bgm?: string;
   /** Music played when the heroes win, instead of the small victory jingle. */
   victoryBgm?: string;
@@ -504,6 +508,15 @@ export interface TroopDef {
   /** Where the party stands on the stage, as a ratio of its width and height (0..1). By default the formation places it on the right. */
   heroesPosition?: StagePosition;
   background?: string;
+  /** How the client goes to this battle, and back to the map. */
+  transition?: BattleTransition;
   bgm?: string;
   victoryBgm?: string;
+}
+/** How the screen goes to a battle, and back. A field left out keeps the default of the client (`provideTurnBattleClient`). */
+export interface BattleTransition {
+  /** From the map to the battle. */
+  enter?: RpgTransitionOption;
+  /** From the battle to the map. */
+  exit?: RpgTransitionOption;
 }

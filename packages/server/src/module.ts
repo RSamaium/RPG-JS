@@ -141,6 +141,7 @@ export function provideServerModules(modules: RpgServerModule[]): RpgFactoryProv
                     name: MapClass.prototype?.name,
                     sounds: MapClass.prototype?.sounds,
                     weather: MapClass.prototype?.weather,
+                    transition: MapClass.prototype?.transition,
                     lowMemory: MapClass.prototype?.lowMemory,
                     stopAllSoundsBeforeJoin: MapClass.prototype?.stopAllSoundsBeforeJoin,
                     events: MapClass.prototype?._events,

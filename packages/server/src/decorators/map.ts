@@ -1,4 +1,4 @@
-import type { LightingState, WeatherState } from "@rpgjs/common";
+import type { LightingState, RpgTransitionOption, WeatherState } from "@rpgjs/common";
 import type { MapEventDefinition, MapEventPlacement } from "../rooms/map";
 import type { RpgPlayer } from "../Player/Player";
 import type { RpgSyncSchema } from "../Player/types";
@@ -146,6 +146,21 @@ export interface MapOptions {
      * at runtime with `map.setLighting()` from server logic.
      */
     lighting?: LightingState | null
+
+    /**
+     * How the client goes to this map, unless `player.changeMap()` gives another transition.
+     * Without it, the client uses the `transition` of `provideClientGlobalConfig()`.
+     *
+     * ```ts
+     * @MapData({
+     *   id: 'cave',
+     *   file: require('./tmx/cave.tmx'),
+     *   transition: { id: 'iris', duration: 800 }
+     * })
+     * class CaveMap extends RpgMap {}
+     * ```
+     */
+    transition?: RpgTransitionOption
 
     /** 
      * Whether to stop all sounds before playing the map sounds when a player joins.
@@ -330,6 +345,7 @@ export function MapData(options: MapOptions) {
         target.prototype.sounds = options.sounds
         target.prototype.weather = options.weather
         target.prototype.lighting = options.lighting
+        target.prototype.transition = options.transition
         target.prototype.lowMemory = options.lowMemory
         target.prototype.stopAllSoundsBeforeJoin = options.stopAllSoundsBeforeJoin
 

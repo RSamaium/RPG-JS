@@ -68,6 +68,23 @@ export interface EventOptions {
      * @memberof EventData
      * */
     tags?: string[]
+
+    /**
+     * Id of the map this event leads to (a door, a stairway, a teleporter). It moves nobody: the event still calls
+     * `player.changeMap()`. The client may load that map in advance when the player comes near, so it knows where
+     * this event is.
+     *
+     * ```ts
+     * @EventData({ name: 'cave-door', leadsTo: 'cave' })
+     * export class CaveDoor extends RpgEvent {
+     *   onPlayerTouch(player: RpgPlayer) { player.changeMap('cave', 'entrance') }
+     * }
+     * ```
+     *
+     * @prop {string} [leadsTo]
+     * @memberof EventData
+     * */
+    leadsTo?: string
 }
 
 export function EventData(options: EventOptions) {
@@ -84,6 +101,7 @@ export function EventData(options: EventOptions) {
         target.prototype._name = options.name
         target._tags = options.tags
         target.prototype._tags = options.tags
+        target.prototype.leadsTo = options.leadsTo
         target.prototype.mode = target.mode
     }
 }

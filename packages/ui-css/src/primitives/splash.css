@@ -46,9 +46,69 @@
   animation-delay: calc(var(--segment) * -0.1s);
 }
 
+/*
+ * The engraved bar. `@rpgjs/client` sets `data-progress` on the splash and `--rpg-splash-progress` (0 to 1) once the
+ * first map loads; until then a gleam crosses the empty bar. Same colours as the loading bar between two maps.
+ */
+.rpg-ui-splash__bar {
+  --_tip: polygon(0 50%, 10px 0, calc(100% - 10px) 0, 100% 50%, calc(100% - 10px) 100%, 10px 100%);
+  position: relative;
+  width: min(460px, 56vw);
+  height: 28px;
+  background: var(--rpg-ui-loading-frame, #8a7850);
+  clip-path: var(--_tip);
+}
+
+.rpg-ui-splash__bar::before {
+  content: "";
+  position: absolute;
+  inset: 1.5px 2px;
+  background: var(--rpg-ui-splash-background, #090d18);
+  clip-path: var(--_tip);
+}
+
+.rpg-ui-splash__bar > i {
+  position: absolute;
+  inset: 5px 8px;
+  overflow: hidden;
+  clip-path: var(--_tip);
+}
+
+.rpg-ui-splash__bar > i::before,
+.rpg-ui-splash__bar > i::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+}
+
+.rpg-ui-splash__bar > i::before {
+  background: var(--rpg-ui-loading-color, #e3c58a);
+  transform: scaleX(var(--rpg-splash-progress, 0));
+  transform-origin: 0 50%;
+  transition: transform 200ms linear;
+}
+
+.rpg-ui-splash__bar > i::after {
+  width: 64px;
+  background: var(--rpg-ui-loading-shine, #fff6dc);
+  opacity: 0.55;
+  clip-path: polygon(35% 0, 100% 0, 65% 100%, 0 100%);
+  animation: rpg-ui-splash-gleam 1.8s ease-in-out infinite;
+}
+
+/* The gleam is there to say that the game is alive: it leaves the empty part once the bar is filling. */
+.rpg-ui-splash[data-progress="true"] .rpg-ui-splash__bar > i::after {
+  opacity: 0.25;
+}
+
 .rpg-ui-splash__label {
   margin: 0;
   min-height: 1.2em;
+}
+
+@keyframes rpg-ui-splash-gleam {
+  0% { transform: translateX(-80px); }
+  100% { transform: translateX(480px); }
 }
 
 @keyframes rpg-ui-splash-chase {
@@ -58,5 +118,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .rpg-ui-splash__spinner > i { animation-duration: 2.5s; }
+  .rpg-ui-splash__bar > i::after { animation-duration: 5s; }
   .rpg-ui-splash { transition-duration: 1ms; }
 }

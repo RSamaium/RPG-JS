@@ -44,16 +44,32 @@ export type MapData = {
  */
 export type LoadMapOptions = (mapId: string) => Promise<MapData> | MapData 
 
+/**
+ * Load the files of a map in advance: ask for them, so that the browser keeps them in its cache. Nothing is drawn.
+ * Give the pictures a low priority (`image.fetchPriority = "low"`): the player is still on another map.
+ * Return `undefined` when the map cannot be loaded in advance.
+ */
+export type PreloadMap = (mapId: string) => Promise<void> | undefined;
+
+export interface ProvideLoadMapOptions {
+  /** Called for a map the player may go to soon, as the `preload` strategy of `provideClientGlobalConfig()` decides. */
+  preload?: PreloadMap;
+}
+
 export class LoadMapService {
   private updateMapService: UpdateMapService;
 
-  constructor(private context: RpgContext, private options: LoadMapOptions) {
+  constructor(private context: RpgContext, private options: LoadMapOptions, private settings: ProvideLoadMapOptions = {}) {
     if (context.side === 'server') {
       return
     }
   }
 
   initialize(): void {}
+
+  preload(mapId: string): Promise<void> | undefined {
+    return this.settings.preload?.(mapId.replace(/^map-/, ''));
+  }
 
   async load(mapId: string) {
     this.updateMapService ??= inject(this.context as Context, UpdateMapToken);
@@ -93,6 +109,7 @@ export class LoadMapService {
  * map format while leveraging the engine's rendering capabilities.
  * 
  * @param {LoadMapOptions} options - Callback function that handles map loading logic
+ * @param {ProvideLoadMapOptions} settings - `preload`: loads the files of a map in advance
  * @returns {Array<Object>} Array of dependency injection provider configurations
  * 
  * @example
@@ -165,7 +182,7 @@ export class LoadMapService {
  * @see {@link LoadMapOptions} for callback function signature
  * @see {@link MapData} for return data structure
  */
-export function provideLoadMap(options: LoadMapOptions): RpgProvider[] {
+export function provideLoadMap(options: LoadMapOptions, settings: ProvideLoadMapOptions = {}): RpgProvider[] {
   return [
     {
       provide: UpdateMapToken,
@@ -178,7 +195,7 @@ export function provideLoadMap(options: LoadMapOptions): RpgProvider[] {
     },
     {
       provide: LoadMapToken,
-      useFactory: (context: RpgContext) => new LoadMapService(context, options),
+      useFactory: (context: RpgContext) => new LoadMapService(context, options, settings),
     },
   ];
 }

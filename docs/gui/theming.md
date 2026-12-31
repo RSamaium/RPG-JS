@@ -159,6 +159,7 @@ let you change one family without restyling every screen.
 | `--rpg-ui-disabled-opacity`                                 | `.48`                                               |
 | `--rpg-ui-focus-color/width/offset`                         | Focus outline; `2px` width and offset               |
 | `--rpg-ui-health-gradient/mana-gradient/xp-gradient`        | Resource bar colors                                 |
+| `--rpg-ui-loading-color/frame/shine`                        | [Loading bar](/guide/scene-transitions): `#e3c58a`, `#8a7850`, `#fff6dc` |
 
 The source `tokens.css` and `src/semantic.css` contain the full token sets,
 including existing HUD, chat and shop dimensions.

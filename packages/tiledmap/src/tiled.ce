@@ -3,18 +3,48 @@
 </Container>
 
 <script>
-    import { EventLayerComponent } from "@rpgjs/client";
+    import { EventLayerComponent, inject, RpgClientEngine } from "@rpgjs/client";
     import { TiledMap } from "@canvasengine/presets";
-    import { signal, effect, untracked } from "canvasengine";
+    import { TiledParserFile } from "@canvasengine/tiled";
+    import { signal, effect, mount, untracked } from "canvasengine";
+    import { Assets } from "pixi.js";
+    import { tilesetImages } from "./tileset-images";
 
     const { data, params } = defineProps()
 
-    const map = signal(data())
+    const map = signal(undefined)
     const basePath = signal(params().basePath)
+
+    // TiledMap does not tell that it loads files: they are declared here, for a transition to wait for them.
+    const loader = inject(RpgClientEngine).canvasElement?.props?.context?.globalLoader
+    const pending = new Set()
+    const track = (file) => {
+        const id = loader?.registerAsset("tiled")
+        if (loader) pending.add(id)
+        file.catch((error) => console.error("[RPGJS] The Tiled map cannot be drawn:", error))
+            .then(() => { if (pending.delete(id)) loader.removeAsset(id) })
+    }
+    mount(() => () => {
+        pending.forEach((id) => loader.removeAsset(id))
+        pending.clear()
+    })
+
+    let latest
+    const show = async (value) => {
+        latest = value
+        // A TMX text: its tilesets are read as TiledMap does it
+        const parsed = typeof value === "string"
+            ? await new TiledParserFile(value, { basePath: basePath() }).parseFilePromise({ getOnlyBasename: false })
+            : value
+        // A more recent map came meanwhile
+        if (latest !== value) return
+        map.set(parsed)
+        await Promise.all(tilesetImages(parsed).map((url) => Assets.load(url).catch(() => undefined)))
+    }
 
     effect(() => {
         const value = data()
         // Outside dependency collection: what this write makes others read must not become a dependency of this effect
-        if (value != null) untracked(() => map.set(value))
+        if (value != null) untracked(() => track(show(value)))
     })
 </script>

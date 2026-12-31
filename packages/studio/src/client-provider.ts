@@ -2,7 +2,7 @@
 
 import { provideClientMapStreaming } from "@rpgjs/client";
 import MapComponentV2 from "./components/draw-map-v2.ce";
-import loadMap from "./map-loader";
+import loadMap, { preloadMap } from "./map-loader";
 import { mergeStudioTerrainSets } from "./map-renderer/terrain-renderer/terrain-set-atlas";
 import { resolveAssetSource } from "./spritesheet-utils";
 import {
@@ -74,6 +74,7 @@ export function createStudioMapClientProviders(): any[] {
       }),
     },
     directLoad: loadMap,
+    preload: preloadMap,
   });
   return providers.map((provider: any) => ({
     ...provider,
