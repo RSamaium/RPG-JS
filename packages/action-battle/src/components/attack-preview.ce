@@ -7,7 +7,7 @@
 <script>
   import { computed, signal, tick } from "canvasengine";
   import { inject, RpgClientEngine } from "@rpgjs/client";
-  import { slashShapes } from "../ui/slash";
+  import { slashBody, slashShapes } from "../ui/slash";
   import { actionBattleAttackPreviewState } from "../ui/state";
 
   const { object: objectProp } = defineProps();
@@ -42,19 +42,6 @@
     return isCurrentPlayer() && state.active && progress() < 1;
   });
 
-  /** The middle of the body and the reach of the blade: from the picture when it is known, the hitbox is only its feet. */
-  const body = () => {
-    const object = getObject();
-    const hitbox = object?.hitbox?.() || { w: 32, h: 32 };
-    const graphic = object?.__rpgjsGraphicBounds?.();
-    const { top, bottom } = graphic ?? {};
-    if (![top, bottom].every(Number.isFinite) || bottom <= top) {
-      return { x: hitbox.w / 2, y: hitbox.h / 2, radius: Math.max(hitbox.w, hitbox.h) * 1.3 };
-    }
-    const height = Math.min(bottom - top, hitbox.h * 4);
-    return { x: hitbox.w / 2, y: bottom - height * 0.42, radius: Math.max(hitbox.w, height * 0.62) };
-  };
-
   // Measured once for each blow: the picture of the hero grows and shrinks as the sword moves
   let blow = { id: -1, body: null };
 
@@ -62,7 +49,10 @@
     g.clear();
     if (!shouldRender()) return;
     const { id, direction, color, accentColor } = preview();
-    if (blow.id !== id) blow = { id, body: body() };
+    if (blow.id !== id) {
+      const object = getObject();
+      blow = { id, body: slashBody(object?.hitbox?.() || { w: 32, h: 32 }, object?.__rpgjsGraphicBounds?.()) };
+    }
     for (const { points, color: fill, alpha } of slashShapes({ direction, progress: progress(), color, accentColor, ...blow.body })) {
       g.poly(points).fill({ color: fill, alpha });
     }

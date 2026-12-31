@@ -19,6 +19,18 @@ export interface SlashOptions {
   accentColor: number;
 }
 
+/**
+ * The middle of the body and the reach of its blade, from the hitbox (only the feet) and the picture when it is known. What
+ * the picture has below the feet is an empty margin: it has the same above the head.
+ */
+export function slashBody(hitbox: { w: number; h: number }, picture?: { top: number; bottom: number } | null) {
+  const x = hitbox.w / 2;
+  const margin = Math.max(0, (picture?.bottom ?? 0) - hitbox.h);
+  const height = Math.min(picture ? picture.bottom - picture.top - margin * 2 : 0, hitbox.h * 4);
+  if (!(height > 0)) return { x, y: hitbox.h / 2, radius: Math.max(hitbox.w, hitbox.h) * 1.3 };
+  return { x, y: picture!.bottom - margin - height * 0.42, radius: Math.max(hitbox.w, height * 0.6) };
+}
+
 const STEPS = 20;
 /** The map is seen from above, at an angle: a circle on it is flatter than wide. */
 const FLAT = 0.82;

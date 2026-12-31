@@ -1,5 +1,5 @@
 import { describe, expect, test } from "vitest";
-import { slashShapes } from "./slash";
+import { slashBody, slashShapes } from "./slash";
 
 const blow = (direction: string, progress: number) =>
   slashShapes({ direction, progress, x: 100, y: 100, radius: 50, color: 0xfff3b0, accentColor: 0xffffff });
@@ -42,5 +42,27 @@ describe("the slash of a blow on the map", () => {
     expect(blow("down", 0.95)[1]!.alpha).toBeLessThan(blow("down", 0.4)[1]!.alpha);
     expect(blow("down", 1)).toEqual([]);
     expect(blow("down", 0)).toEqual([]);
+  });
+});
+
+describe("the reach of the blade", () => {
+  const hitbox = { w: 32, h: 32 };
+
+  test("follows the height of the picture", () => {
+    const small = slashBody(hitbox, { top: -32, bottom: 32 });
+    const tall = slashBody(hitbox, { top: -80, bottom: 32 });
+    expect(tall.radius).toBeGreaterThan(small.radius);
+    expect(tall.y).toBeLessThan(small.y);
+  });
+
+  test("does not count the empty margin around the body", () => {
+    const cropped = slashBody(hitbox, { top: -48, bottom: 32 });
+    const withMargin = slashBody(hitbox, { top: -68, bottom: 52 });
+    expect(withMargin).toEqual(cropped);
+  });
+
+  test("falls back on the hitbox without a picture", () => {
+    expect(slashBody(hitbox)).toEqual({ x: 16, y: 16, radius: 32 * 1.3 });
+    expect(slashBody(hitbox, { top: Number.NaN, bottom: Number.NaN }).radius).toBeCloseTo(32 * 1.3);
   });
 });
