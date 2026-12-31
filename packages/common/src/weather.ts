@@ -18,6 +18,13 @@ export const WEATHER_EFFECTS = [
   "fireflies",
   "spores",
   "sand",
+  "bubbles",
+  "hail",
+  "aurora",
+  "underwater",
+  "heat",
+  /** Draws nothing by itself: a clear sky, or lightning without rain. */
+  "clear",
 ] as const;
 
 export type BuiltInWeatherEffect = (typeof WEATHER_EFFECTS)[number];
@@ -69,6 +76,17 @@ export const WEATHER_PRESET_EFFECTS = {
   enchantedSpores: "spores",
   dustWind: "sand",
   sandstorm: "sand",
+  thunderstorm: "rain",
+  distantStorm: "rain",
+  dryLightning: "clear",
+  hailShower: "hail",
+  hailstorm: "hail",
+  northernLights: "aurora",
+  violetAurora: "aurora",
+  lagoon: "underwater",
+  deepSea: "underwater",
+  desertHeat: "heat",
+  lavaHeat: "heat",
 } as const satisfies Record<string, BuiltInWeatherEffect>;
 
 export type WeatherPresetName = keyof typeof WEATHER_PRESET_EFFECTS;
@@ -120,6 +138,14 @@ export interface KnownWeatherParams {
   colors?: string[];
   particleSize?: number;
   haze?: number;
+  /** How much the wind rises and falls, from 0 (default) to 1. */
+  gusts?: number;
+  /** How much the effect colors the scene with its light, from 0 (default) to 1. */
+  ambience?: number;
+  /** Color of `ambience`, instead of the one of the effect. */
+  ambienceColor?: string;
+  /** Lightning strikes in a minute, with any effect. */
+  lightning?: number;
   topDown?: boolean;
   zIndex?: number;
   alpha?: number;

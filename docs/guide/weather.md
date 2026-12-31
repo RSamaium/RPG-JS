@@ -19,7 +19,7 @@ Every weather effect of CanvasEngine (`@canvasengine/presets`) is supported:
 
 | Effect | Presets |
 | --- | --- |
-| `rain` | `lightRain`, `steadyRain`, `stormRain` |
+| `rain` | `lightRain`, `steadyRain`, `stormRain`, `thunderstorm`, `distantStorm` |
 | `snow` | `lightSnow`, `winterSnow`, `blizzardSnow` |
 | `fog` | `rpgMorningMist`, `rpgForestFog`, `rpgSwampFog`, `rpgNightFog`, `rpgHeavyFog` |
 | `cloud` | `lightClouds`, `overcastClouds`, `stormClouds`, `goldenHourRays`, `sunnySoftRays`, `sunsetTwinkleRays`, `dramaticCrepuscularRays`, `morningHazeRays`, `naturalClouds` |
@@ -31,6 +31,15 @@ Every weather effect of CanvasEngine (`@canvasengine/presets`) is supported:
 | `fireflies` | `summerFireflies`, `swampFireflies` |
 | `spores` | `forestSpores`, `enchantedSpores` |
 | `sand` | `dustWind`, `sandstorm` |
+| `hail` | `hailShower`, `hailstorm` |
+| `aurora` | `northernLights`, `violetAurora` |
+| `underwater` | `lagoon`, `deepSea` |
+| `heat` | `desertHeat`, `lavaHeat` |
+| `bubbles` | none |
+| `clear` (draws nothing by itself) | `dryLightning` |
+
+Four params work with every effect: `lightning` (strikes in a minute), `gusts` (wind that rises and falls, 0 to 1),
+`ambience` (how much the light of the effect colors the scene, 0 to 1) and `ambienceColor`.
 
 `effect` can also be the id of a [custom weather](#custom-weather). The catalog
 is exported by `@rpgjs/common` without importing the renderer, so an editor or a
@@ -158,18 +167,18 @@ Register a weather component by id in a client module, like `componentAnimations
 
 ```ts
 import { defineModule, RpgClient } from '@rpgjs/client'
-import AuroraWeather from './aurora.ce'
+import MeteorWeather from './meteors.ce'
 
 defineModule<RpgClient>({
   weathers: [
-    { id: 'aurora', component: AuroraWeather }
+    { id: 'meteors', component: MeteorWeather }
   ]
 })
 ```
 
 ```ts
 // server
-map.setWeather({ effect: 'aurora', params: { intensity: 0.8 } }, { transitionMs: 2000 })
+map.setWeather({ effect: 'meteors', params: { intensity: 0.8 } }, { transitionMs: 2000 })
 ```
 
 When `effect` matches a registered id, the scene renders that component instead of

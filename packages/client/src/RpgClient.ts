@@ -814,18 +814,18 @@ export interface RpgClient {
      * @example
      * ```ts
      * import { defineModule, RpgClient } from '@rpgjs/client'
-     * import AuroraWeather from './aurora.ce'
+     * import MeteorWeather from './meteors.ce'
      *
      * defineModule<RpgClient>({
      *   weathers: [
-     *     { id: 'aurora', component: AuroraWeather }
+     *     { id: 'meteors', component: MeteorWeather }
      *   ]
      * })
      * ```
      *
      * ```ts
      * // server
-     * map.setWeather({ effect: 'aurora', params: { intensity: 0.8 } }, { transitionMs: 2000 })
+     * map.setWeather({ effect: 'meteors', params: { intensity: 0.8 } }, { transitionMs: 2000 })
      * ```
      *
      * @prop {Array<{id: string, component: ComponentFunction}>} [weathers]
