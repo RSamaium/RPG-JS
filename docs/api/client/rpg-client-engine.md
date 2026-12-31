@@ -356,7 +356,7 @@ addWeather(weather: { id: string, component: any })
 ### Examples
 
 ```ts
-engine.addWeather({ id: 'aurora', component: AuroraWeather })
+engine.addWeather({ id: 'meteors', component: MeteorWeather })
 ```
 
 ## cameraFollowRevision
