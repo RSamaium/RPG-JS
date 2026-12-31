@@ -12,7 +12,7 @@ import {
 // this is the guard against it drifting when `@canvasengine/presets` is upgraded.
 describe("weather catalog of @rpgjs/common", () => {
   it("lists every effect of CanvasEngine", () => {
-    expect([...WEATHER_EFFECTS].sort()).toEqual(["rain", "snow", "fog", "cloud", "rays", ...WEATHER_PARTICLE_EFFECTS].sort());
+    expect([...WEATHER_EFFECTS].sort()).toEqual(["rain", "snow", "fog", "cloud", "rays", "hail", "aurora", "underwater", "heat", "clear", ...WEATHER_PARTICLE_EFFECTS].sort());
   });
 
   it("lists every preset of CanvasEngine with the effect it draws", () => {

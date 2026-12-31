@@ -2248,7 +2248,7 @@ export class RpgClientEngine<T = any> {
    * @param weather - The weather id and its component
    * @example
    * ```ts
-   * engine.addWeather({ id: 'aurora', component: AuroraWeather })
+   * engine.addWeather({ id: 'meteors', component: MeteorWeather })
    * ```
    */
   addWeather(weather: { id: string, component: any }) {
