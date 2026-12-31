@@ -688,7 +688,6 @@ describe("MMORPG end-to-end", () => {
     await waitFor(() => localPlayerOn(engine, "map-map1"), "the local player");
 
     engine.disconnect();
-    client = undefined;
 
     await waitFor(() => calls.includes("onDisconnected"), "onDisconnected");
     expect(calls).toContain("onLeaveMap:map1");
@@ -808,7 +807,6 @@ describe("MMORPG end-to-end", () => {
       await waitFor(() => battleData()?.state, "the battle GUI");
 
       engine.disconnect();
-      client = undefined;
 
       // The battle ends without anyone left to fight it, and the player is no longer busy.
       const result = await battle;
@@ -925,7 +923,6 @@ describe("MMORPG end-to-end", () => {
       await waitFor(() => hudData()?.state, "the tactical HUD");
 
       engine.disconnect();
-      client = undefined;
 
       // The player left before the end, and is no longer busy.
       const result = await battle;

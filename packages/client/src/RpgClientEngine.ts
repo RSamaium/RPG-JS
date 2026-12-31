@@ -3162,9 +3162,9 @@ export class RpgClientEngine<T = any> {
             this.canvasApp.canvas.parentNode.removeChild(this.canvasApp.canvas);
           }
           
-          // Destroy with minimal options to avoid issues
-          // Don't pass options that might trigger additional cleanup that could fail
-          this.canvasApp.destroy(true);
+          // Not `true`: it also empties the pools that Pixi shares between every application of the page, and one that
+          // still draws (another game, an editor) then takes destroyed objects from them.
+          this.canvasApp.destroy({ removeView: true });
         } catch (error) {
           // Ignore errors during destruction
         }
@@ -3184,7 +3184,7 @@ export class RpgClientEngine<T = any> {
             }
           }
           
-          this.renderer.destroy(true);
+          this.renderer.destroy({ removeView: true });
         } catch (error) {
           // Ignore errors during destruction
         }
