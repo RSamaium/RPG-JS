@@ -462,6 +462,40 @@ const applyDirectionSetting: TriggerSettingsApplier = ({ event, trigger }) => {
   }
 };
 
+/** The events that approach, with the player each one follows (`null` until somebody is on the map), and whether they come to touch them. */
+const approached = new WeakMap<object, { followed: string | null; touches: boolean }>();
+/** Close enough for the smallest hitboxes to meet. */
+const TOUCHING = 8;
+
+const approach = (event: any, player: any, touches: boolean) => {
+  approached.set(event, { followed: player?.id ?? null, touches });
+  if (!player) return;
+  event.setGraphicAnimation?.("walk");
+  event.moveTo(player, touches ? { stopDistance: TOUCHING } : undefined);
+};
+
+/** A map is often created before its first player comes: the events that approach start with them, or turn to them when the one they followed left. */
+export const approachArrivingPlayer = (map: any, player: any): void => {
+  for (const event of map.getEvents?.() ?? []) {
+    const state = approached.get(event);
+    if (!state) continue;
+    const { followed, touches } = state;
+    if (!followed || followed === player.id || !map.getPlayers().some(({ id }: { id: string }) => id === followed)) approach(event, player, touches);
+  }
+};
+
+/** While its blocks run, an event that approaches stays where it is instead of pushing the player it reached. Gives what makes it go on. */
+export const holdApproach = (event: any): (() => void) => {
+  const state = approached.get(event);
+  if (!state?.followed) return () => {};
+  event.stopMoveTo();
+  return () => {
+    // Its page changed meanwhile, or the player left
+    const player = event.getCurrentMap()?.getPlayers().find(({ id }: { id: string }) => id === state.followed);
+    if (player && approached.get(event) === state) approach(event, player, state.touches);
+  };
+};
+
 const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
   const movement = trigger?.movement;
   if (!movement) return;
@@ -495,6 +529,8 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
       frequencyMap[movement.frequency as keyof typeof frequencyMap] ?? Frequency.High;
   }
 
+  approached.delete(event);
+
   switch (movement.type) {
     case "fixed":
       event.breakRoutes?.(true);
@@ -510,12 +546,9 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
       break;
     case "approach": {
       event.breakRoutes?.(true);
-      const map = event.getCurrentMap();
-      const [player] = map?.getPlayers() ?? [];
-      if (player) {
-        event.setGraphicAnimation?.("walk");
-        event.moveTo(player);
-      }
+      const [player] = event.getCurrentMap()?.getPlayers() ?? [];
+      // The touch of an enemy may come from its interaction (`enemyInteraction`) instead of its page
+      approach(event, player, trigger?.type === "onTouch" || typeof (event as any).__studioEnemyTouch === "function");
       break;
     }
   }
@@ -731,12 +764,18 @@ const enemyRuntime: EventTypeRuntime = {
           eventType: context.eventType,
         });
       }
+      (context.event as any).__studioEnemyReady = true;
       await next();
     },
     onTouch: async (context, next) => {
       const onTouch = (context.event as any).__studioEnemyTouch;
       if (typeof onTouch === "function" && context.player && context.touchContext?.otherType !== "event") {
-        await onTouch(context.player);
+        const goOn = holdApproach(context.event);
+        try {
+          await onTouch(context.player);
+        } finally {
+          goOn();
+        }
       }
       await next();
     },
@@ -757,9 +796,13 @@ export const getEventTypeRuntime = (eventType?: string): EventTypeRuntime => {
 export const applyTriggerSettings = (context: TriggerSettingsContext): void => {
   const normalizedEventType = normalizeEventType(context.eventType) ?? context.eventType;
   const runtime = getEventTypeRuntime(normalizedEventType);
+  // The battle AI moves the enemies that fight in real time; the others move as their page says. A page is often applied before the
+  // enemy is set up (`onChanges` of the first player): how it fights is not known yet, and its page is applied again after.
+  const event = context.event as any;
+  const movedByPage = event.__studioEnemyReady === true && !event.battleAi;
   const appliers =
     normalizedEventType === "enemy"
-      ? [...(runtime.triggerSettings || [])]
+      ? [...(runtime.triggerSettings || []), ...(movedByPage ? [applyMovementSetting] : [])]
       : [...baseTriggerSettingsAppliers, ...(runtime.triggerSettings || [])];
   for (const applier of appliers) {
     applier(context);

@@ -65,6 +65,11 @@ function wait(sec: number): Promise<void> {
   })
 }
 
+export interface MoveToOptions {
+  /** Distance in pixels, between the two centers, at which the movement stops. Default: 48, near the target without touching it. */
+  stopDistance?: number;
+}
+
 export type CallbackTileMove = (player: RpgPlayer, map: RpgMap) => Direction[]
 export type CallbackTurnMove = (player: RpgPlayer, map: RpgMap) => string
 export type MoveRouteCallback = (player: RpgPlayer, map: RpgMap) => string | Direction | Direction[] | Promise<void> | undefined
@@ -1443,7 +1448,11 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * The movement speed is based on the player's current `speed` and `frequency` settings,
      * scaled appropriately.
      * 
+     * It stops near the target, without touching it. Give `stopDistance` to come closer: an event whose
+     * `onPlayerTouch` must run has to reach the player.
+     * 
      * @param target - Target player or position `{ x, y }` to move toward
+     * @param options.stopDistance - Distance in pixels, between the two centers, at which it stops. Default: 48
      * 
      * @example
      * ```ts
@@ -1452,9 +1461,12 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
      * 
      * // Move toward a specific position
      * player.moveTo({ x: 200, y: 150 });
+     * 
+     * // Charge until it touches the player
+     * event.moveTo(player, { stopDistance: 8 });
      * ```
      */
-    moveTo(target: RpgCommonPlayer | { x: number, y: number }): void {
+    moveTo(target: RpgCommonPlayer | { x: number, y: number }, { stopDistance = 48 }: MoveToOptions = {}): void {
       const map = (this as unknown as PlayerWithMixins).getCurrentMap() as any;
       if (!map) return;
 
@@ -1496,7 +1508,7 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
           undefined,
           () => map.moveManager.add(
             playerId,
-            new SeekAvoid(engine, targetProvider, maxSpeed, 140, 80, 48)
+            new SeekAvoid(engine, targetProvider, maxSpeed, 140, 80, stopDistance)
           )
         );
         return;
@@ -1514,7 +1526,7 @@ export function WithMoveManager<TBase extends PlayerCtor>(Base: TBase) {
         undefined,
         () => map.moveManager.add(
           playerId,
-          new SeekAvoid(engine, () => staticTarget, maxSpeed, 140, 80, 48)
+          new SeekAvoid(engine, () => staticTarget, maxSpeed, 140, 80, stopDistance)
         )
       );
     }
@@ -2108,8 +2120,9 @@ export interface IMoveManager {
    * Move toward a target player or position using local obstacle avoidance
    * 
    * @param target - Target player or position to move toward
+   * @param options.stopDistance - Distance in pixels, between the two centers, at which it stops. Default: 48
    */
-  moveTo(target: RpgCommonPlayer | { x: number, y: number }): void;
+  moveTo(target: RpgCommonPlayer | { x: number, y: number }, options?: MoveToOptions): void;
 
   /**
    * Stop the current moveTo behavior

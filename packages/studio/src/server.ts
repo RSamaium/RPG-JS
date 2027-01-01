@@ -12,7 +12,7 @@ import { apiUrl, configureStudioConstants } from "./constants";
 import { RATIO_MAP_X, RATIO_MAP_Y } from "@common/map";
 import { isDefeatHandledByBattleBlock, matchesPageConditions } from "@common/blocks";
 import type { ProjectBasic } from "@common/types/project";
-import { applyTriggerSettings, getEventTypeRuntime, getGraphicKey, getGraphicScale, initializeStudioEnemy, RpgMapExtended } from "./event-type-runtime";
+import { applyTriggerSettings, approachArrivingPlayer, holdApproach, getEventTypeRuntime, getGraphicKey, getGraphicScale, initializeStudioEnemy, RpgMapExtended } from "./event-type-runtime";
 import { normalizeEventType } from "@common/event-types";
 import { normalizeWeatherState } from "@common/weather";
 import { getGameDataProvider, getStudioGameRuntimeConfig, configureStudioGameRuntime, invalidateGameDataProviderProject, normalizeBundleBasePath, onGameDataInvalidated, resetGameDataProvider, shouldReadEventsFromBundle } from "./data-provider";
@@ -1574,6 +1574,7 @@ export default (_config?: unknown) => {
         return map as any;
       },
       async onJoin(player: RpgPlayer, map: RpgMap) {
+        approachArrivingPlayer(map, player);
         const blocks = (map as any).__studioMapLoadBlocks;
         if (!Array.isArray(blocks) || blocks.length === 0) {
           return;
@@ -1704,11 +1705,13 @@ export default (_config?: unknown) => {
               const run = () => blockExecutor.executeBlockSequence(trigger.blocks);
               if (player && (triggerType === 'onAction' || (triggerType === 'onTouch' && options?.touchTarget !== 'event'))) {
                 eventObj.__pageLockCount = (eventObj.__pageLockCount ?? 0) + 1;
+                const goOn = holdApproach(event);
                 try {
                   await runPlayerEventOnce(player, run);
                 } finally {
                   eventObj.__pageLockCount -= 1;
                   eventObj.applyActiveTrigger(conditionPlayer, event);
+                  goOn();
                 }
               } else {
                 await run();
@@ -1742,6 +1745,8 @@ export default (_config?: unknown) => {
                   x: object.x * mapExtended.scale,
                   y: object.y * mapExtended.scale,
                 });
+                // The page of an enemy may have been applied before it was set up, without its movement
+                if (eventType === "enemy") eventObj.__activeTriggerIndex = undefined;
                 eventObj.applyActiveTrigger(player, this);
                 if (options?.runInitBlocks !== false) {
                   await eventObj.executeBlocks(player, "onInit", this);

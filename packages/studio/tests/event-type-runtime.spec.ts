@@ -4,6 +4,8 @@ import { AttackPattern, EnemyType } from "@rpgjs/action-battle/server";
 import { getGraphicKey, getGraphicScale } from "../src/graphic-key";
 import {
   applyTriggerSettings,
+  approachArrivingPlayer,
+  holdApproach,
   getEventTypeRuntime,
   initializeEnemyNaturalAttackFromStudioConfig,
   initializeEnemyVitalsFromParameters,
@@ -271,6 +273,99 @@ describe("Studio event runtime", () => {
     });
 
     expect(observed).toEqual([{ speed: 0.5, frequency: 100 }]);
+  });
+
+  test("an event that approaches starts with the first player to come, and turns to another when they left", () => {
+    let players: { id: string }[] = [];
+    const followed: string[] = [];
+    const event: any = {
+      __studioEnemyReady: true,
+      getCurrentMap: () => map,
+      moveTo: ({ id }: { id: string }) => followed.push(id),
+      stopMoveTo: () => {},
+      infiniteMoveRoute: () => {},
+      changeDirection: () => {},
+    };
+    const map = { getPlayers: () => players, getEvents: () => [event] };
+    const move = (type: string) => applyTriggerSettings({ event, trigger: { movement: { type } }, fallbackParams: {}, eventType: "enemy", object: {} });
+    const comes = (id: string, ...others: string[]) => {
+      players = [...others, id].map((id) => ({ id }));
+      approachArrivingPlayer(map, { id });
+    };
+
+    move("approach");
+    expect(followed).toEqual([]);
+
+    comes("a");
+    comes("b", "a");
+    expect(followed).toEqual(["a"]);
+
+    comes("c", "b");
+    expect(followed).toEqual(["a", "c"]);
+
+    move("fixed");
+    comes("a");
+    expect(followed).toEqual(["a", "c"]);
+  });
+
+  test("an event that acts when it is touched approaches until it touches the player, another one stops near them", () => {
+    const moved = (type: string) => {
+      const moveTo = vi.fn();
+      const event: any = { __studioEnemyReady: true, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo };
+      applyTriggerSettings({ event, trigger: { type, movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+      return moveTo.mock.calls[0]![1];
+    };
+
+    expect(moved("onTouch")).toEqual({ stopDistance: 8 });
+    expect(moved("onAction")).toBeUndefined();
+  });
+
+  test("an enemy whose interaction is a touch approaches until it touches the player, whatever runs its page, and stays there meanwhile", async () => {
+    const moveTo = vi.fn();
+    const stopMoveTo = vi.fn();
+    const onTouch = vi.fn(async () => {
+      expect(stopMoveTo).toHaveBeenCalledTimes(1);
+      expect(moveTo).toHaveBeenCalledTimes(1);
+    });
+    const event: any = { __studioEnemyReady: true, __studioEnemyTouch: onTouch, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    applyTriggerSettings({ event, trigger: { type: "onAction", movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+    expect(moveTo.mock.calls[0]![1]).toEqual({ stopDistance: 8 });
+
+    await getEventTypeRuntime("enemy").hooks!.onTouch!({ event, player: { id: "a" } } as any, async () => {});
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    expect(moveTo).toHaveBeenCalledTimes(2);
+  });
+
+  test("an event that approaches stays where it is while its blocks run, then goes on, unless its page changed", () => {
+    const moveTo = vi.fn();
+    const stopMoveTo = vi.fn();
+    const event: any = { __studioEnemyReady: true, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    const move = (type: string) => applyTriggerSettings({ event, trigger: { movement: { type } }, fallbackParams: {}, eventType: "enemy", object: {} });
+
+    move("approach");
+    const goOn = holdApproach(event);
+    expect(stopMoveTo).toHaveBeenCalledTimes(1);
+    goOn();
+    expect(moveTo).toHaveBeenCalledTimes(2);
+
+    const late = holdApproach(event);
+    move("fixed");
+    late();
+    expect(moveTo).toHaveBeenCalledTimes(2);
+  });
+
+  test("an enemy moves as its page says, unless it fights in real time: its battle AI moves it", () => {
+    const moved = (battleAi?: object, ready = true) => {
+      const infiniteMoveRoute = vi.fn();
+      const event: any = { __studioEnemyReady: ready, battleAi, stopMoveTo: () => {}, infiniteMoveRoute };
+      applyTriggerSettings({ event, trigger: { movement: { type: "random" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+      return infiniteMoveRoute.mock.calls.length;
+    };
+
+    expect(moved()).toBe(1);
+    expect(moved({})).toBe(0);
+    // Not set up yet: whether it fights in real time is not known
+    expect(moved(undefined, false)).toBe(0);
   });
 
   test("starts Studio random movement with stuck recovery", () => {

@@ -3992,6 +3992,7 @@
       "MoveRoute",
       "MoveRouteCallback",
       "MoveRoutesOptions",
+      "MoveToOptions",
       "MovementOptions",
       "NetworkProjectile",
       "NotificationGui",

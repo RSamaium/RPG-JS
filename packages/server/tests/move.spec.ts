@@ -3,6 +3,7 @@ import { testing, TestingFixture } from "@rpgjs/testing";
 import { defineModule, createModule, Direction, LinearMove } from "@rpgjs/common";
 import { RpgPlayer, RpgServer, Move } from "../src";
 import { RpgClient } from "../../client/src";
+import { ARRIVAL_GRACE_MS } from "../src/rooms/map-touch";
 
 let onMoveCalls = 0;
 
@@ -854,5 +855,26 @@ describe('Movements added by the server', () => {
     player.clearMovements();
     await fixture.nextTick();
     expect(player.serverMovementActive()).toBe(false);
+  });
+});
+
+describe("moveTo", () => {
+  test.each([
+    ["stops near the player by default, without touching them", undefined, false],
+    ["comes until it touches the player with a short stopDistance", { stopDistance: 8 }, true],
+  ])("an event %s", async (_what, options, touches) => {
+    const map = player.getCurrentMap() as any;
+    const onPlayerTouch = vi.fn();
+    await map.createDynamicEvent({ x: 250, y: 100, event: { name: "Wolf", onInit() { (this as any).setHitbox(32, 32); }, onPlayerTouch } });
+    await fixture.nextTick();
+    const [wolf] = map.getEvents();
+    // The contacts of a player who just arrived are not told
+    await new Promise((resolve) => setTimeout(resolve, ARRIVAL_GRACE_MS));
+
+    wolf.moveTo(player, options);
+    for (let tick = 0; tick < 200; tick++) await fixture.nextTick();
+
+    expect(wolf.x()).toBeLessThan(160);
+    expect(onPlayerTouch.mock.calls.length > 0).toBe(touches);
   });
 });

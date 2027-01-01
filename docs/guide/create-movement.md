@@ -251,6 +251,9 @@ player.moveTo(targetPlayer);
 // Move toward a specific position
 player.moveTo({ x: 300, y: 200 });
 
+// It stops near its target (48 pixels between the centers). Closer, to touch it: `onPlayerTouch` then runs
+event.moveTo(player, { stopDistance: 8 });
+
 // Stop the movement
 player.stopMoveTo();
 ```
