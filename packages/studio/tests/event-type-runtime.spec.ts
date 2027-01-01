@@ -3,7 +3,7 @@ import { ATK, MAXHP, MAXSP, STR } from "@rpgjs/server";
 import { AttackPattern, EnemyType } from "@rpgjs/action-battle/server";
 import { getGraphicKey, getGraphicScale } from "../src/graphic-key";
 import {
-  applyTriggerSettings,
+  applyTriggerSettings, approachArrivingPlayer,
   getEventTypeRuntime,
   initializeEnemyNaturalAttackFromStudioConfig,
   initializeEnemyVitalsFromParameters,
@@ -271,6 +271,50 @@ describe("Studio event runtime", () => {
     });
 
     expect(observed).toEqual([{ speed: 0.5, frequency: 100 }]);
+  });
+
+  test("an event that approaches starts with the first player to come, and turns to another when they left", () => {
+    let players: { id: string }[] = [];
+    const followed: string[] = [];
+    const event: any = {
+      getCurrentMap: () => map,
+      moveTo: ({ id }: { id: string }) => followed.push(id),
+      stopMoveTo: () => {},
+      infiniteMoveRoute: () => {},
+      changeDirection: () => {},
+    };
+    const map = { getPlayers: () => players, getEvents: () => [event] };
+    const move = (type: string) => applyTriggerSettings({ event, trigger: { movement: { type } }, fallbackParams: {}, eventType: "enemy", object: {} });
+    const comes = (id: string, ...others: string[]) => {
+      players = [...others, id].map((id) => ({ id }));
+      approachArrivingPlayer(map, { id });
+    };
+
+    move("approach");
+    expect(followed).toEqual([]);
+
+    comes("a");
+    comes("b", "a");
+    expect(followed).toEqual(["a"]);
+
+    comes("c", "b");
+    expect(followed).toEqual(["a", "c"]);
+
+    move("fixed");
+    comes("a");
+    expect(followed).toEqual(["a", "c"]);
+  });
+
+  test("an enemy moves as its page says, unless it fights in real time: its battle AI moves it", () => {
+    const moved = (battleAi?: object) => {
+      const infiniteMoveRoute = vi.fn();
+      const event: any = { battleAi, stopMoveTo: () => {}, infiniteMoveRoute };
+      applyTriggerSettings({ event, trigger: { movement: { type: "random" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+      return infiniteMoveRoute.mock.calls.length;
+    };
+
+    expect(moved()).toBe(1);
+    expect(moved({})).toBe(0);
   });
 
   test("starts Studio random movement with stuck recovery", () => {

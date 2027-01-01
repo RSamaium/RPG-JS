@@ -462,6 +462,25 @@ const applyDirectionSetting: TriggerSettingsApplier = ({ event, trigger }) => {
   }
 };
 
+/** The events that approach, with the player each one follows: `null` until somebody is on the map. */
+const approached = new WeakMap<object, string | null>();
+
+const approach = (event: any, player: any) => {
+  approached.set(event, player?.id ?? null);
+  if (!player) return;
+  event.setGraphicAnimation?.("walk");
+  event.moveTo(player);
+};
+
+/** A map is often created before its first player comes: the events that approach start with them, or turn to them when the one they followed left. */
+export const approachArrivingPlayer = (map: any, player: any): void => {
+  for (const event of map.getEvents?.() ?? []) {
+    if (!approached.has(event)) continue;
+    const followed = approached.get(event);
+    if (!followed || followed === player.id || !map.getPlayers().some(({ id }: { id: string }) => id === followed)) approach(event, player);
+  }
+};
+
 const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
   const movement = trigger?.movement;
   if (!movement) return;
@@ -495,6 +514,8 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
       frequencyMap[movement.frequency as keyof typeof frequencyMap] ?? Frequency.High;
   }
 
+  approached.delete(event);
+
   switch (movement.type) {
     case "fixed":
       event.breakRoutes?.(true);
@@ -510,12 +531,8 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
       break;
     case "approach": {
       event.breakRoutes?.(true);
-      const map = event.getCurrentMap();
-      const [player] = map?.getPlayers() ?? [];
-      if (player) {
-        event.setGraphicAnimation?.("walk");
-        event.moveTo(player);
-      }
+      const [player] = event.getCurrentMap()?.getPlayers() ?? [];
+      approach(event, player);
       break;
     }
   }
@@ -757,9 +774,10 @@ export const getEventTypeRuntime = (eventType?: string): EventTypeRuntime => {
 export const applyTriggerSettings = (context: TriggerSettingsContext): void => {
   const normalizedEventType = normalizeEventType(context.eventType) ?? context.eventType;
   const runtime = getEventTypeRuntime(normalizedEventType);
+  // The battle AI moves the enemies that fight in real time; the others move as their page says
   const appliers =
     normalizedEventType === "enemy"
-      ? [...(runtime.triggerSettings || [])]
+      ? [...(runtime.triggerSettings || []), ...((context.event as any).battleAi ? [] : [applyMovementSetting])]
       : [...baseTriggerSettingsAppliers, ...(runtime.triggerSettings || [])];
   for (const applier of appliers) {
     applier(context);

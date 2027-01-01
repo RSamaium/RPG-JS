@@ -12,7 +12,7 @@ import { apiUrl, configureStudioConstants } from "./constants";
 import { RATIO_MAP_X, RATIO_MAP_Y } from "@common/map";
 import { isDefeatHandledByBattleBlock, matchesPageConditions } from "@common/blocks";
 import type { ProjectBasic } from "@common/types/project";
-import { applyTriggerSettings, getEventTypeRuntime, getGraphicKey, getGraphicScale, initializeStudioEnemy, RpgMapExtended } from "./event-type-runtime";
+import { applyTriggerSettings, approachArrivingPlayer, getEventTypeRuntime, getGraphicKey, getGraphicScale, initializeStudioEnemy, RpgMapExtended } from "./event-type-runtime";
 import { normalizeEventType } from "@common/event-types";
 import { normalizeWeatherState } from "@common/weather";
 import { getGameDataProvider, getStudioGameRuntimeConfig, configureStudioGameRuntime, invalidateGameDataProviderProject, normalizeBundleBasePath, onGameDataInvalidated, resetGameDataProvider, shouldReadEventsFromBundle } from "./data-provider";
@@ -1574,6 +1574,7 @@ export default (_config?: unknown) => {
         return map as any;
       },
       async onJoin(player: RpgPlayer, map: RpgMap) {
+        approachArrivingPlayer(map, player);
         const blocks = (map as any).__studioMapLoadBlocks;
         if (!Array.isArray(blocks) || blocks.length === 0) {
           return;
