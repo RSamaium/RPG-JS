@@ -9,6 +9,8 @@ export interface ActionBattleAttackPreviewState {
   active: boolean;
   id: number;
   direction: string;
+  /** How far the blow hits, from the middle of the body. Only known for a blow to the left or to the right. */
+  reach?: number;
   startedAt: number;
   durationMs: number;
   color: number;
@@ -36,7 +38,7 @@ const defaultAttackPreviewState: ActionBattleAttackPreviewState = {
   id: 0,
   direction: "down",
   startedAt: 0,
-  durationMs: 180,
+  durationMs: 240,
   color: 0xfff3b0,
   accentColor: 0xffffff,
 };
@@ -115,6 +117,7 @@ export const moveTargetingOffset = (dx: number, dy: number) => {
 
 export const startAttackPreview = (options: {
   direction: string;
+  reach?: number;
   durationMs?: number;
   color?: number;
   accentColor?: number;
@@ -129,6 +132,7 @@ export const startAttackPreview = (options: {
     active: true,
     id,
     direction: options.direction,
+    reach: options.reach,
     startedAt: Date.now(),
     durationMs,
     color: options.color ?? defaultAttackPreviewState.color,
