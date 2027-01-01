@@ -5798,6 +5798,11 @@
   "@rpgjs/studio/terrain": {
     "entry": "packages/studio/dist/client/terrain.d.ts",
     "exports": [
+      "ElementMotion",
+      "ElementMotionContext",
+      "ElementMotionPose",
+      "ElementMotionWalker",
+      "MovingElement",
       "TerrainDrawingInput",
       "TerrainDrawingTexture",
       "TerrainDrawings",
@@ -5807,9 +5812,11 @@
       "TerrainPresetDrawingInput",
       "TerrainWallDrawing",
       "TerrainWallDrawingInput",
+      "registerElementMotions",
       "registerTerrainDrawings"
     ],
     "declarations": [
+      "packages/studio/dist/client/map-renderer/element-motions.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-drawings.d.ts",
       "packages/studio/dist/client/map-renderer/types.d.ts",
       "packages/studio/dist/client/terrain.d.ts"

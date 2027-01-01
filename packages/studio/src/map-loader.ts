@@ -868,6 +868,7 @@ export const loadMap = async (mapId: string) => {
         visualEffect: element.visualEffect !== undefined ? element.visualEffect : tilesetElement.visualEffect,
         zIndexOffset,
         sortMode: element.sortMode ?? tilesetElement.sortMode,
+        motion: element.motion ?? tilesetElement.motion,
       }
 
       if (drawRule) {

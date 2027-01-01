@@ -1,67 +1,69 @@
-<Container scale>
-    <Container alpha={terrainOpacity}>
-      <StudioTerrainMap data debugCollisions={terrainPluginOptions().debugCollisions === true} splitWallForeground={true} />
-    </Container>
-    <Container sortableChildren={true} pixiChildren={terrainWallShadowPixiChildren} />
-    <Container sortableChildren={true} pixiChildren={groundShadowPixiChildren} />
-    <Container sortableChildren={true} pixiChildren={elementsAlwaysLowPixiChildren} />
-    <Container scale={eventLayerScale}>
-      <StudioEventLayer pixiChildren={eventLayerPixiChildren} hideEvents={eventsHidden} hidePlayers={isViewOnly} /> 
-    </Container>
-    <Container sortableChildren={true} pixiChildren={elementsHighPixiChildren} />
-    <Container sortableChildren={true}>
-      @for (fx of liveVisualEffects) {
-        <Fx
-          name={fx.id}
-          preset={fx.effect}
-          loop={true}
-          autostart={true}
-          x={fx.x}
-          y={fx.y}
-          maxParticles={fx.maxParticles}
-          zIndex={fx.zIndex}
-        />
-      }
-    </Container>
+<Container>
+  <Container scale>
+      <Container alpha={terrainOpacity}>
+        <StudioTerrainMap data debugCollisions={terrainPluginOptions().debugCollisions === true} splitWallForeground={true} />
+      </Container>
+      <Container sortableChildren={true} pixiChildren={terrainWallShadowPixiChildren} />
+      <Container sortableChildren={true} pixiChildren={groundShadowPixiChildren} />
+      <Container sortableChildren={true} pixiChildren={elementsAlwaysLowPixiChildren} />
+      <Container scale={eventLayerScale}>
+        <StudioEventLayer pixiChildren={eventLayerPixiChildren} hideEvents={eventsHidden} hidePlayers={isViewOnly} /> 
+      </Container>
+      <Container sortableChildren={true} pixiChildren={elementsHighPixiChildren} />
+      <Container sortableChildren={true}>
+        @for (fx of liveVisualEffects) {
+          <Fx
+            name={fx.id}
+            preset={fx.effect}
+            loop={true}
+            autostart={true}
+            x={fx.x}
+            y={fx.y}
+            maxParticles={fx.maxParticles}
+            zIndex={fx.zIndex}
+          />
+        }
+      </Container>
+  </Container>
+
+  @if (weatherOptions()) {
+    <Weather
+        effect={weatherOptions()?.effect}
+        density={weatherOptions()?.density}
+        speed={weatherOptions()?.speed}
+        windDirection={weatherOptions()?.windDirection}
+        windStrength={weatherOptions()?.windStrength}
+        maxDrops={weatherOptions()?.maxDrops}
+        scale={weatherOptions()?.scale}
+        height={weatherOptions()?.height}
+        sunIntensity={weatherOptions()?.sunIntensity}
+        sunAngle={weatherOptions()?.sunAngle}
+        raySpread={weatherOptions()?.raySpread}
+        rayTwinkle={weatherOptions()?.rayTwinkle}
+        rayTwinkleSpeed={weatherOptions()?.rayTwinkleSpeed}
+        rayFan={weatherOptions()?.rayFan ?? 0}
+        rayLength={weatherOptions()?.rayLength ?? 1}
+        rayDust={weatherOptions()?.rayDust ?? 0.6}
+        rayColor={weatherOptions()?.rayColor ?? '#fff1c7'}
+        fogOpacity={weatherOptions()?.fogOpacity ?? 0.38}
+        fogSoftness={weatherOptions()?.fogSoftness ?? 0.7}
+        shadowIntensity={weatherOptions()?.shadowIntensity ?? 0.38}
+        shadowSoftness={weatherOptions()?.shadowSoftness ?? 0.65}
+        cloudOpacity={weatherOptions()?.cloudOpacity ?? 0}
+        cloudAltitude={weatherOptions()?.cloudAltitude ?? 0.55}
+        colors={weatherOptions()?.colors}
+        particleSize={weatherOptions()?.particleSize ?? 1}
+        haze={weatherOptions()?.haze ?? 1}
+        topDown={weatherOptions()?.topDown ?? true}
+        alpha={weatherOptions()?.alpha}
+        zIndex={weatherOptions()?.zIndex}
+      />
+  }
 </Container>
 
-@if (weatherOptions()) {
-  <Weather
-      effect={weatherOptions()?.effect}
-      density={weatherOptions()?.density}
-      speed={weatherOptions()?.speed}
-      windDirection={weatherOptions()?.windDirection}
-      windStrength={weatherOptions()?.windStrength}
-      maxDrops={weatherOptions()?.maxDrops}
-      scale={weatherOptions()?.scale}
-      height={weatherOptions()?.height}
-      sunIntensity={weatherOptions()?.sunIntensity}
-      sunAngle={weatherOptions()?.sunAngle}
-      raySpread={weatherOptions()?.raySpread}
-      rayTwinkle={weatherOptions()?.rayTwinkle}
-      rayTwinkleSpeed={weatherOptions()?.rayTwinkleSpeed}
-      rayFan={weatherOptions()?.rayFan ?? 0}
-      rayLength={weatherOptions()?.rayLength ?? 1}
-      rayDust={weatherOptions()?.rayDust ?? 0.6}
-      rayColor={weatherOptions()?.rayColor ?? '#fff1c7'}
-      fogOpacity={weatherOptions()?.fogOpacity ?? 0.38}
-      fogSoftness={weatherOptions()?.fogSoftness ?? 0.7}
-      shadowIntensity={weatherOptions()?.shadowIntensity ?? 0.38}
-      shadowSoftness={weatherOptions()?.shadowSoftness ?? 0.65}
-      cloudOpacity={weatherOptions()?.cloudOpacity ?? 0}
-      cloudAltitude={weatherOptions()?.cloudAltitude ?? 0.55}
-      colors={weatherOptions()?.colors}
-      particleSize={weatherOptions()?.particleSize ?? 1}
-      haze={weatherOptions()?.haze ?? 1}
-      topDown={weatherOptions()?.topDown ?? true}
-      alpha={weatherOptions()?.alpha}
-      zIndex={weatherOptions()?.zIndex}
-    />
-}
-
-  <script>
+<script>
     import { computed, effect, mount, signal, tick, untracked } from 'canvasengine'
-    import { Fx, Weather } from "@canvasengine/presets";
+    import { Fx, Weather, getWeatherPreset } from "@canvasengine/presets";
     import { preloadMapCinematics } from '../cinematic';
     import { RpgClientEngine, inject } from "@rpgjs/client";
     import { Container as PixiContainer, Graphics } from "pixi.js";
@@ -70,6 +72,7 @@
     import { StudioTerrainWallOcclusionRenderer, StudioTerrainWallShadowRenderer } from '../map-renderer/terrain-renderer/terrain-chunk-renderer'
     import { StudioElementRenderer, resolveStudioElementVisualEffect } from '../map-renderer/studio-element-renderer'
     import { DEFAULT_MAX_LOOPING_EFFECTS, selectLiveVisualEffects } from '../map-renderer/element-visual-effects'
+    import { moveElements, prefersReducedMotion, readElementMotionScene } from '../map-renderer/element-motions'
     import { createMapBuilderElementLayer, partitionStudioElements } from '../map-renderer/map-builder-bridge'
     import { holdStudioMapReady } from '../studio-map-readiness'
     import { toCanvasWeatherOptions } from '@common/weather';
@@ -84,6 +87,7 @@
       viewOnly: { default: false }
     })
 
+    // One root above: CanvasEngine drops the `mount` and `tick` of a component that has several.
     const engine = inject(RpgClientEngine);
     // `<MapView />` of a gameplay room: draw the terrain and static decor only, and leave the
     // map scene (its lighting, light spots, weather, events, and players) untouched.
@@ -191,8 +195,25 @@
       elementsAlwaysLowRenderer.update(deltaTime)
       elementsLowRenderer.update(deltaTime)
       elementsHighRenderer.update(deltaTime)
+      updateElementMotions(deltaTime)
       updateTerrainMorphologyCulling()
     })
+
+    let motionSeconds = 0
+    function updateElementMotions(deltaTime) {
+      const elapsed = Math.max(0, Number(deltaTime) || 0) / 1000
+      motionSeconds += elapsed
+      const moving = [elementsAlwaysLowRenderer, elementsLowRenderer, elementsHighRenderer]
+        .flatMap((renderer) => renderer.getMovingElements())
+      if (moving.length === 0) return
+      if (prefersReducedMotion()) {
+        moveElements(moving, null, null)
+        return
+      }
+      const bounds = getPixiLocalViewportBounds(engine, terrainWallShadowWorld)
+      const scene = readElementMotionScene(sceneMap, bounds, scale(), eventsHidden(), getWeatherPreset)
+      moveElements(moving, bounds, { seconds: motionSeconds, elapsed, ...scene })
+    }
 
     const syncPixiWorldChildren = (world, children) => {
       const nextChildren = Array.isArray(children) ? children.filter(Boolean) : []

@@ -1,5 +1,6 @@
 import { normalizeElementVisualEffect, type ElementVisualEffectCandidate } from "./element-visual-effects";
 import { normalizeStudioElementSortMode, resolveStudioElementSortBands } from "./element-slope-sort";
+import { readElementMotion, type MovingElementView } from "./element-motions";
 import { normalizeElementSubmersion, submergeElementPixels } from "./element-submersion";
 import { StudioTerrainChunkRenderer } from "./terrain-renderer/terrain-chunk-renderer";
 import type { StudioTerrainRenderData } from "./types";
@@ -1308,6 +1309,7 @@ const createRenderVersion = (
       hitbox: readValue(element?.hitbox),
       zIndexOffset: readValue(element?.zIndexOffset),
       sortMode: readValue(element?.sortMode),
+      motion: readValue(element?.motion),
       hasShadow: readValue(element?.hasShadow),
       extractGroundShadow: readValue(element?.extractGroundShadow),
       submersion: readValue(element?.submersion),
@@ -1683,12 +1685,18 @@ export class StudioElementRenderer {
   private containers: PixiContainer[] = [];
   private lightSpotIds = new Set<string>();
   private lightSpotSprites: StudioElementLightSpotSprite[] = [];
+  private movingElements: MovingElementView[] = [];
   private renderSerial = 0;
   private renderVersion = "";
   private shadowCasterCount = 0;
   private groundShadowSprites: Sprite[] = [];
   private groundShadowTextureCache = new WeakMap<object, Map<string, { element: Texture; shadow: Texture }>>();
   private groundShadowTextureEntries = new Set<{ element: Texture; shadow: Texture }>();
+
+  /** @internal The elements that have a motion, for the frames of the map. */
+  getMovingElements(): readonly MovingElementView[] {
+    return this.movingElements;
+  }
 
   getGroundShadowSprites(): Sprite[] {
     return this.groundShadowSprites;
@@ -1747,6 +1755,7 @@ export class StudioElementRenderer {
     this.containers = nextContainers;
     this.groundShadowSprites = nextGroundShadowSprites;
     this.rebuildLightSpotSpriteIndex();
+    this.movingElements = nextContainers.flatMap((container) => (container as any).__studioMovingElement ?? []);
     this.lightSpotIds = nextLightSpotIds;
     this.renderVersion = renderVersion;
     this.shadowCasterCount = nextShadowCasterCount;
@@ -1768,6 +1777,7 @@ export class StudioElementRenderer {
     this.groundShadowTextureCache = new WeakMap();
     this.groundShadowTextureEntries.clear();
     this.containers = [];
+    this.movingElements = [];
     this.lightSpotSprites = [];
     this.renderVersion = "";
     this.shadowCasterCount = 0;
@@ -1906,6 +1916,7 @@ export class StudioElementRenderer {
     }
 
     this.splitIntoSortBands(container, element, metrics, createdTextures);
+    this.addMotion(container, element, metrics);
 
     const shadowCaster = resolveStudioElementShadowCaster(element, metrics, options);
     if (shadowCaster) {
@@ -2000,6 +2011,41 @@ export class StudioElementRenderer {
     if (bandContainers.length === 0) return;
     for (const sprite of sprites) sprite.destroy();
     (container as any).__studioSortBands = bandContainers;
+  }
+
+  /**
+   * Puts the picture of an element that moves in a container of its own, which turns around the foot of the element: the
+   * shadow and the light, added later, stay in place. Every sort band turns around the same foot.
+   */
+  private addMotion(container: PixiContainer, element: any, metrics: StudioElementMetrics): void {
+    const motion = readElementMotion(readValue(element?.motion));
+    if (!motion) return;
+    const footX = container.x + metrics.drawWidth / 2;
+    const footY = container.y + metrics.drawHeight;
+    const parts: PixiContainer[] = [];
+    for (const holder of [container, ...(((container as any).__studioSortBands ?? []) as PixiContainer[])]) {
+      const sprites = holder.removeChildren();
+      if (sprites.length === 0) continue;
+      const part = new PixiContainer();
+      part.label = `${container.label}:Motion`;
+      part.pivot.set(footX - holder.x, footY - holder.y);
+      part.position.copyFrom(part.pivot);
+      part.addChild(...sprites);
+      holder.addChild(part);
+      parts.push(part);
+    }
+    (container as any).__studioMovingElement = {
+      element: {
+        id: String(readValue(element?.id) ?? ""),
+        motion,
+        x: footX,
+        y: footY,
+        width: metrics.drawWidth,
+        height: metrics.drawHeight,
+        data: element,
+      },
+      parts,
+    } satisfies MovingElementView;
   }
 
   private addDebugCollisionGraphics(
