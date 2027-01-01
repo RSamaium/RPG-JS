@@ -628,7 +628,7 @@ scaled appropriately.
 ### Signature
 
 ```ts
-moveTo(target: RpgCommonPlayer | { x: number, y: number }): void
+moveTo(target: RpgCommonPlayer | { x: number, y: number }, options?: { stopDistance?: number }): void
 ```
 
 ### Parameters
@@ -656,7 +656,7 @@ Move toward a target player or position using local obstacle avoidance
 ### Signature
 
 ```ts
-moveTo(target: RpgCommonPlayer | { x: number, y: number }): void
+moveTo(target: RpgCommonPlayer | { x: number, y: number }, options?: { stopDistance?: number }): void
 ```
 
 ### Parameters

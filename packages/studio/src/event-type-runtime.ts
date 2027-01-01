@@ -462,23 +462,38 @@ const applyDirectionSetting: TriggerSettingsApplier = ({ event, trigger }) => {
   }
 };
 
-/** The events that approach, with the player each one follows: `null` until somebody is on the map. */
-const approached = new WeakMap<object, string | null>();
+/** The events that approach, with the player each one follows (`null` until somebody is on the map), and whether they come to touch them. */
+const approached = new WeakMap<object, { followed: string | null; touches: boolean }>();
+/** Close enough for the smallest hitboxes to meet. */
+const TOUCHING = 8;
 
-const approach = (event: any, player: any) => {
-  approached.set(event, player?.id ?? null);
+const approach = (event: any, player: any, touches: boolean) => {
+  approached.set(event, { followed: player?.id ?? null, touches });
   if (!player) return;
   event.setGraphicAnimation?.("walk");
-  event.moveTo(player);
+  event.moveTo(player, touches ? { stopDistance: TOUCHING } : undefined);
 };
 
 /** A map is often created before its first player comes: the events that approach start with them, or turn to them when the one they followed left. */
 export const approachArrivingPlayer = (map: any, player: any): void => {
   for (const event of map.getEvents?.() ?? []) {
-    if (!approached.has(event)) continue;
-    const followed = approached.get(event);
-    if (!followed || followed === player.id || !map.getPlayers().some(({ id }: { id: string }) => id === followed)) approach(event, player);
+    const state = approached.get(event);
+    if (!state) continue;
+    const { followed, touches } = state;
+    if (!followed || followed === player.id || !map.getPlayers().some(({ id }: { id: string }) => id === followed)) approach(event, player, touches);
   }
+};
+
+/** While its blocks run, an event that approaches stays where it is instead of pushing the player it reached. Gives what makes it go on. */
+export const holdApproach = (event: any): (() => void) => {
+  const state = approached.get(event);
+  if (!state?.followed) return () => {};
+  event.stopMoveTo();
+  return () => {
+    // Its page changed meanwhile, or the player left
+    const player = event.getCurrentMap()?.getPlayers().find(({ id }: { id: string }) => id === state.followed);
+    if (player && approached.get(event) === state) approach(event, player, state.touches);
+  };
 };
 
 const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
@@ -532,7 +547,7 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
     case "approach": {
       event.breakRoutes?.(true);
       const [player] = event.getCurrentMap()?.getPlayers() ?? [];
-      approach(event, player);
+      approach(event, player, trigger?.type === "onTouch");
       break;
     }
   }

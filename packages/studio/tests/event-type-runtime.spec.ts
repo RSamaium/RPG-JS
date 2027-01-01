@@ -3,7 +3,9 @@ import { ATK, MAXHP, MAXSP, STR } from "@rpgjs/server";
 import { AttackPattern, EnemyType } from "@rpgjs/action-battle/server";
 import { getGraphicKey, getGraphicScale } from "../src/graphic-key";
 import {
-  applyTriggerSettings, approachArrivingPlayer,
+  applyTriggerSettings,
+  approachArrivingPlayer,
+  holdApproach,
   getEventTypeRuntime,
   initializeEnemyNaturalAttackFromStudioConfig,
   initializeEnemyVitalsFromParameters,
@@ -303,6 +305,36 @@ describe("Studio event runtime", () => {
     move("fixed");
     comes("a");
     expect(followed).toEqual(["a", "c"]);
+  });
+
+  test("an event that acts when it is touched approaches until it touches the player, another one stops near them", () => {
+    const moved = (type: string) => {
+      const moveTo = vi.fn();
+      const event: any = { getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo };
+      applyTriggerSettings({ event, trigger: { type, movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+      return moveTo.mock.calls[0]![1];
+    };
+
+    expect(moved("onTouch")).toEqual({ stopDistance: 8 });
+    expect(moved("onAction")).toBeUndefined();
+  });
+
+  test("an event that approaches stays where it is while its blocks run, then goes on, unless its page changed", () => {
+    const moveTo = vi.fn();
+    const stopMoveTo = vi.fn();
+    const event: any = { getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    const move = (type: string) => applyTriggerSettings({ event, trigger: { movement: { type } }, fallbackParams: {}, eventType: "enemy", object: {} });
+
+    move("approach");
+    const goOn = holdApproach(event);
+    expect(stopMoveTo).toHaveBeenCalledTimes(1);
+    goOn();
+    expect(moveTo).toHaveBeenCalledTimes(2);
+
+    const late = holdApproach(event);
+    move("fixed");
+    late();
+    expect(moveTo).toHaveBeenCalledTimes(2);
   });
 
   test("an enemy moves as its page says, unless it fights in real time: its battle AI moves it", () => {
