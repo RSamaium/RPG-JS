@@ -764,6 +764,7 @@ const enemyRuntime: EventTypeRuntime = {
           eventType: context.eventType,
         });
       }
+      (context.event as any).__studioEnemyReady = true;
       await next();
     },
     onTouch: async (context, next) => {
@@ -795,10 +796,13 @@ export const getEventTypeRuntime = (eventType?: string): EventTypeRuntime => {
 export const applyTriggerSettings = (context: TriggerSettingsContext): void => {
   const normalizedEventType = normalizeEventType(context.eventType) ?? context.eventType;
   const runtime = getEventTypeRuntime(normalizedEventType);
-  // The battle AI moves the enemies that fight in real time; the others move as their page says
+  // The battle AI moves the enemies that fight in real time; the others move as their page says. A page is often applied before the
+  // enemy is set up (`onChanges` of the first player): how it fights is not known yet, and its page is applied again after.
+  const event = context.event as any;
+  const movedByPage = event.__studioEnemyReady === true && !event.battleAi;
   const appliers =
     normalizedEventType === "enemy"
-      ? [...(runtime.triggerSettings || []), ...((context.event as any).battleAi ? [] : [applyMovementSetting])]
+      ? [...(runtime.triggerSettings || []), ...(movedByPage ? [applyMovementSetting] : [])]
       : [...baseTriggerSettingsAppliers, ...(runtime.triggerSettings || [])];
   for (const applier of appliers) {
     applier(context);

@@ -1745,6 +1745,8 @@ export default (_config?: unknown) => {
                   x: object.x * mapExtended.scale,
                   y: object.y * mapExtended.scale,
                 });
+                // The page of an enemy may have been applied before it was set up, without its movement
+                if (eventType === "enemy") eventObj.__activeTriggerIndex = undefined;
                 eventObj.applyActiveTrigger(player, this);
                 if (options?.runInitBlocks !== false) {
                   await eventObj.executeBlocks(player, "onInit", this);

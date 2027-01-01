@@ -11,6 +11,7 @@ import {
   configureStudioGameRuntime,
   resetGameDataProvider,
 } from "../src/data-provider";
+import { configureStudioEnemyInteraction } from "../src/enemy-interaction";
 import type { GameDataProvider } from "../src/server-entry";
 import { DAMAGE_PHYSIC, DAMAGE_SKILL } from "../../server/src/presets";
 
@@ -654,6 +655,41 @@ describe("Studio server runtime", () => {
       error,
     );
     warn.mockRestore();
+  });
+
+  test.each([
+    ["with a touch interaction approaches until it touches the player", "touch", [{ stopDistance: 8 }]],
+    ["that fights in real time is left to its battle AI", "action", []],
+  ])("an enemy %s, though its page is applied before it is set up", async (_what, interaction, expected) => {
+    configureStudioEnemyInteraction(() => (interaction === "touch" ? { onTouch: vi.fn() } : "action"));
+    try {
+      const player: any = { id: "a", getVariable: () => undefined, getSwitch: () => undefined };
+      const map: any = { scale: 1, getPlayers: () => [player], getEvents: () => [], database: () => ({ slime: { _id: "slime", name: "Slime" } }) };
+      const placement = (studioServer() as any).event.onBeforeCreated({
+        x: 1, y: 1,
+        event: {
+          id: "wolf", eventType: "enemy", x: 1, y: 1,
+          triggers: [{ type: "onAction", enabled: true, conditions: [], blocks: [], typeData: { enemyId: "slime" }, movement: { type: "approach" } }],
+        },
+      }, map);
+      const moveTo = vi.fn();
+      const event: any = new Proxy({ ...placement.event, id: "wolf", getCurrentMap: () => map, moveTo } as Record<string, any>, {
+        // The rest of the event does nothing
+        get: (target, key) => (key in target || typeof key === "symbol" || ["battleAi", "hitbox", "then"].includes(key) || key.startsWith("__") ? target[key as string] : () => undefined),
+      });
+
+      // The order of a game: the first player comes, then the event is set up
+      event.onInit();
+      await event.onChanges(player);
+      expect(moveTo).not.toHaveBeenCalled();
+
+      await vi.waitFor(() => expect(event.__studioEnemyReady).toBe(true));
+      expect(moveTo.mock.calls.map(([, options]) => options)).toEqual(expected);
+      expect(Boolean(event.battleAi)).toBe(interaction === "action");
+      event.battleAi?.destroy?.();
+    } finally {
+      configureStudioEnemyInteraction(undefined);
+    }
   });
 
   test("includes localized client options in the Studio main menu", () => {

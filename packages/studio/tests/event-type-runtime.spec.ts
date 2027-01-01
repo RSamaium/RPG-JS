@@ -279,6 +279,7 @@ describe("Studio event runtime", () => {
     let players: { id: string }[] = [];
     const followed: string[] = [];
     const event: any = {
+      __studioEnemyReady: true,
       getCurrentMap: () => map,
       moveTo: ({ id }: { id: string }) => followed.push(id),
       stopMoveTo: () => {},
@@ -310,7 +311,7 @@ describe("Studio event runtime", () => {
   test("an event that acts when it is touched approaches until it touches the player, another one stops near them", () => {
     const moved = (type: string) => {
       const moveTo = vi.fn();
-      const event: any = { getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo };
+      const event: any = { __studioEnemyReady: true, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo };
       applyTriggerSettings({ event, trigger: { type, movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
       return moveTo.mock.calls[0]![1];
     };
@@ -326,7 +327,7 @@ describe("Studio event runtime", () => {
       expect(stopMoveTo).toHaveBeenCalledTimes(1);
       expect(moveTo).toHaveBeenCalledTimes(1);
     });
-    const event: any = { __studioEnemyTouch: onTouch, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    const event: any = { __studioEnemyReady: true, __studioEnemyTouch: onTouch, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
     applyTriggerSettings({ event, trigger: { type: "onAction", movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
     expect(moveTo.mock.calls[0]![1]).toEqual({ stopDistance: 8 });
 
@@ -338,7 +339,7 @@ describe("Studio event runtime", () => {
   test("an event that approaches stays where it is while its blocks run, then goes on, unless its page changed", () => {
     const moveTo = vi.fn();
     const stopMoveTo = vi.fn();
-    const event: any = { getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    const event: any = { __studioEnemyReady: true, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
     const move = (type: string) => applyTriggerSettings({ event, trigger: { movement: { type } }, fallbackParams: {}, eventType: "enemy", object: {} });
 
     move("approach");
@@ -354,15 +355,17 @@ describe("Studio event runtime", () => {
   });
 
   test("an enemy moves as its page says, unless it fights in real time: its battle AI moves it", () => {
-    const moved = (battleAi?: object) => {
+    const moved = (battleAi?: object, ready = true) => {
       const infiniteMoveRoute = vi.fn();
-      const event: any = { battleAi, stopMoveTo: () => {}, infiniteMoveRoute };
+      const event: any = { __studioEnemyReady: ready, battleAi, stopMoveTo: () => {}, infiniteMoveRoute };
       applyTriggerSettings({ event, trigger: { movement: { type: "random" } }, fallbackParams: {}, eventType: "enemy", object: {} });
       return infiniteMoveRoute.mock.calls.length;
     };
 
     expect(moved()).toBe(1);
     expect(moved({})).toBe(0);
+    // Not set up yet: whether it fights in real time is not known
+    expect(moved(undefined, false)).toBe(0);
   });
 
   test("starts Studio random movement with stuck recovery", () => {
