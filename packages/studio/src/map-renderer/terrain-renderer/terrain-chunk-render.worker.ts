@@ -74,6 +74,11 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
     for (const source of message.sources) void loadImage(source);
     return;
   }
+  const missingDrawings = getMissingTerrainDrawings("drawings" in message ? message.drawings : drawings);
+  if (missingDrawings.length > 0) {
+    reply({ type: "error", requestId: message.requestId, message: "terrain drawings missing", missingDrawings });
+    return;
+  }
   if (message.type === "walls-occlusion" || message.type === "walls-shadow") {
     try {
       // Walls are made from their own data and caches, like the page does for them.
@@ -87,7 +92,8 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
           message.sliceWidth
         );
       } else {
-        slices = walls.paintWallShadowSlices(message.data, message.style);
+        const image = message.drawings.length > 0 ? await loadImage(message.data.sourceTexture) : null;
+        slices = walls.paintWallShadowSlices(message.data, message.style, image as unknown as HTMLImageElement | null);
       }
       const packed = await Promise.all(
         slices.map(async ({ canvas, ...slice }) => ({ ...slice, bitmap: await toBitmap(canvas) }))
@@ -103,11 +109,6 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
     return;
   }
   if (message.type !== "paint" && message.type !== "sketch") return;
-  const missingDrawings = getMissingTerrainDrawings(drawings);
-  if (missingDrawings.length > 0) {
-    reply({ type: "error", requestId: message.requestId, message: "terrain drawings missing", missingDrawings });
-    return;
-  }
   try {
     const current = data;
     if (!current) throw new Error("terrain data missing");

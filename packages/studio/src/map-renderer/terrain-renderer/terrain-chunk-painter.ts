@@ -9,7 +9,17 @@ import {
   type TerrainMorphologyLiquidEdgeMetrics,
 } from "@rpgjs/render-map2d";
 import { createCanvasElement } from "../canvas-env";
-import { drawTerrainPreset, resolveTerrainPresetMargin, type TerrainDrawingTexture } from "./terrain-drawings";
+import {
+  drawGroundEdges,
+  drawTerrainPreset,
+  drawWallPart,
+  getWallDrawing,
+  hasGroundEdges,
+  resolveGroundEdgesMargin,
+  resolveTerrainPresetMargin,
+  type TerrainDrawingTexture,
+} from "./terrain-drawings";
+import { getTerrainMorphologyHeight, getTerrainMorphologyMaskPadding } from "./terrain-morphology-size";
 import { paintTerrainSketch } from "./terrain-sketch";
 import { createRockFacePixels, renderRockFacePixels } from "./rock-face-pattern";
 import {
@@ -34,10 +44,13 @@ import {
   resolveEffectiveTerrainTextureGrid,
   resolveTerrainTileAtlasSourceRect,
   resolveTerrainTextureSourceRect,
+  shouldRenderTerrainGridWithSoftMasks,
 } from "./terrain-texture";
 import type { StudioViewportBounds } from "../viewport-culling";
 
 
+
+export { getTerrainMorphologyHeight, getTerrainMorphologyMaskPadding, shouldRenderTerrainGridWithSoftMasks };
 
 export const DEFAULT_CHUNK_SIZE = 768;
 export const SOLID_BLACK_TERRAIN_TEXTURE_ID = "__solid_black__";
@@ -286,16 +299,6 @@ export function decodeTerrainControlRegion(
   }
 }
 
-/** @internal */
-export function shouldRenderTerrainGridWithSoftMasks(data: StudioTerrainRenderData): boolean {
-  return Boolean(
-    data.asset &&
-    !data.terrainControl &&
-    data.terrainGrid.length > 0 &&
-    !data.terrainGrid.some((row) => row.some((cell) => cell?.source === "tile-atlas"))
-  );
-}
-
 export function createTerrainControlRenderLayers(
   asset: TerrainAssetMetadata,
   palette: string[]
@@ -419,13 +422,6 @@ export async function yieldToMainThread(): Promise<void> {
   await new Promise<void>((resolve) => setTimeout(resolve, 0));
 }
 
-export function getTerrainMorphologyHeight(feature: StudioTerrainMorphologyFeature): number {
-  if (feature.kind === "hole") {
-    return clampNumber(Number(feature.params.depth) || 58, 12, 160);
-  }
-  return clampNumber(Number(feature.params.height) || 56, 12, 160);
-}
-
 export function getTerrainMorphologySmoothness(feature: StudioTerrainMorphologyFeature): number {
   return getTerrainMorphologySmoothnessFromParams(feature.params);
 }
@@ -512,11 +508,6 @@ export function getTerrainMorphologyBounds(
     width: Math.max(1, right - x),
     height: Math.max(1, bottom - y),
   };
-}
-
-/** Room left around the strokes of a feature in its mask, for its edges and its shadow. */
-export function getTerrainMorphologyMaskPadding(feature: StudioTerrainMorphologyFeature): number {
-  return Math.max(40, getTerrainMorphologyHeight(feature) + 24);
 }
 
 export function isTerrainMorphologyPointNearLocalBounds(
@@ -1664,6 +1655,8 @@ export class StudioTerrainChunkPainter {
   protected morphologyTextureFillCache = new WeakMap<HTMLCanvasElement, Map<string, HTMLCanvasElement>>();
   protected rockFacePixels = new Map<StudioTerrainRockTexture, Uint8ClampedArray>();
   protected rockFaceCanvases = new WeakMap<HTMLCanvasElement, { face: HTMLCanvasElement; shadow: HTMLCanvasElement } | null>();
+  /** What the game draws for its walls. */
+  private gameWallCanvases = new WeakMap<StudioTerrainMorphologyFeature, Partial<Record<"base" | "face", HTMLCanvasElement | null>>>();
   protected morphologyCanvasIds = new WeakMap<HTMLCanvasElement, number>();
   protected nextMorphologyCanvasId = 1;
   protected morphologyClipBounds: StudioTerrainRenderBounds | null = null;
@@ -1767,6 +1760,7 @@ export class StudioTerrainChunkPainter {
     this.morphologyColorOverlayCache = new WeakMap();
     this.morphologyTextureFillCache = new WeakMap();
     this.rockFaceCanvases = new WeakMap();
+    this.gameWallCanvases = new WeakMap();
     this.morphologyCanvasIds = new WeakMap();
     this.nextMorphologyCanvasId = 1;
     this.morphologyClipBounds = null;
@@ -1957,6 +1951,8 @@ export class StudioTerrainChunkPainter {
           this.drawHole(ctx, data, image, feature);
         } else {
           if (splitWallForeground) {
+            // The base of a wall of the game is on the floor; its face comes with the slices that hide the characters.
+            if (getWallDrawing(feature)) this.drawGameWall(ctx, data, image, feature, "base");
             continue;
           } else {
             this.drawWall(ctx, data, image, feature);
@@ -1991,7 +1987,7 @@ export class StudioTerrainChunkPainter {
       mode.type === "nine-slice" ? data.tileSize * 3 : 0,
       mode.type === "custom" ? resolveTerrainPresetMargin(mode.shaderKey, mode.params ?? {}, data.tileSize) : 0
     );
-    const margin = Math.ceil(Math.max(24, ...layers.map(layerMargin)));
+    const margin = Math.ceil(Math.max(24, resolveGroundEdgesMargin(data), ...layers.map(layerMargin)));
     const renderBounds = intersectBounds(
       {
         x: Math.floor(bounds.x - margin),
@@ -2033,9 +2029,60 @@ export class StudioTerrainChunkPainter {
     imageData.data.set(composeTerrainLayerPixels(width, height, composites));
     output.ctx.putImageData(imageData, 0, 0);
     this.drawTerrainLayerEffects(output, controlBuffer, control, data, image, layers, renderBounds);
+    if (hasGroundEdges(data)) {
+      const scaleX = controlBuffer.width / Math.max(1, control.width);
+      const scaleY = controlBuffer.height / Math.max(1, control.height);
+      this.drawGameGroundEdges(output, data, image, renderBounds, control.palette, (x, y) => {
+        const sampleX = clampInteger(Math.floor(x * scaleX), 0, controlBuffer.width - 1);
+        const sampleY = clampInteger(Math.floor(y * scaleY), 0, controlBuffer.height - 1);
+        const offset = (sampleY * controlBuffer.width + sampleX) * 4;
+        const index = controlBuffer.data[offset]! + controlBuffer.data[offset + 1]! * 256;
+        return controlBuffer.data[offset + 3]! > 0 && index < control.palette.length ? index : -1;
+      });
+    }
 
     ctx.drawImage(output.canvas, renderBounds.x, renderBounds.y);
     return true;
+  }
+
+  /** Lays the edges of the game over the composed grounds. */
+  private drawGameGroundEdges(
+    output: CanvasBuffer,
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement,
+    bounds: StudioTerrainRenderBounds,
+    grounds: readonly string[],
+    groundAt: (x: number, y: number) => number
+  ): void {
+    const { width, height } = output.canvas;
+    const ground = new Int32Array(width * height);
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 0; x < width; x += 1) ground[y * width + x] = groundAt(bounds.x + x, bounds.y + y);
+    }
+    const pixels = drawGroundEdges({
+      width,
+      height,
+      originX: bounds.x,
+      originY: bounds.y,
+      tileSize: data.tileSize,
+      grounds: [...grounds],
+      ground,
+      pixels: output.ctx.getImageData(0, 0, width, height).data,
+      texture: (id) => this.readDrawingTexture(data, image, data.asset?.terrainTextures.find((texture) => texture.id === id)),
+    });
+    if (pixels) this.drawSharedTerrainPixels(output, pixels);
+  }
+
+  /** The pixels of a texture of the terrain, for the drawings of the game. */
+  private readDrawingTexture(
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    metadata: TerrainTextureMetadata | null | undefined
+  ): TerrainDrawingTexture | undefined {
+    const buffer = image && this.getImageBuffer(data.sourceTexture, image);
+    return metadata && buffer && data.asset
+      ? { ...cropRasterImage(buffer, resolveTerrainTextureSourceRect(data.asset, metadata, buffer.width, buffer.height)), metadata }
+      : undefined;
   }
 
   /**
@@ -2060,7 +2107,7 @@ export class StudioTerrainChunkPainter {
     const layers = createTerrainControlRenderLayers(asset, palette);
     if (layers.length === 0) return false;
 
-    const margin = Math.ceil(Math.max(24, ...layers.map((layer) => layer.blendRadius + 8)));
+    const margin = Math.ceil(Math.max(24, resolveGroundEdgesMargin(data), ...layers.map((layer) => layer.blendRadius + 8)));
     const renderBounds = intersectBounds(
       {
         x: Math.floor(bounds.x - margin),
@@ -2103,6 +2150,12 @@ export class StudioTerrainChunkPainter {
     const imageData = output.ctx.createImageData(width, height);
     imageData.data.set(composeTerrainLayerPixels(width, height, composites));
     output.ctx.putImageData(imageData, 0, 0);
+    if (hasGroundEdges(data)) {
+      const indexes = new Map(palette.map((id, index) => [id, index]));
+      this.drawGameGroundEdges(output, data, image, renderBounds, palette, (x, y) =>
+        indexes.get(data.terrainGrid[Math.floor(y / data.tileSize)]?.[Math.floor(x / data.tileSize)]?.terrainTextureId ?? "") ?? -1
+      );
+    }
     ctx.drawImage(output.canvas, renderBounds.x, renderBounds.y);
     return true;
   }
@@ -2323,13 +2376,7 @@ export class StudioTerrainChunkPainter {
       if (!maskPixels) continue;
 
       if (layer.mode.type === "custom") {
-        const readTexture = (metadata: TerrainTextureMetadata | null | undefined): TerrainDrawingTexture | undefined => {
-          const buffer = this.getImageBuffer(data.sourceTexture, image);
-          return metadata && buffer && data.asset
-            ? { ...cropRasterImage(buffer, resolveTerrainTextureSourceRect(data.asset, metadata, buffer.width, buffer.height)), metadata }
-            : undefined;
-        };
-        const own = readTexture(findTerrainTexture(data.asset, layer.terrainTextureId));
+        const own = this.readDrawingTexture(data, image, findTerrainTexture(data.asset, layer.terrainTextureId));
         const pixels = drawTerrainPreset(layer.mode.shaderKey, {
           source: own,
           width: output.canvas.width,
@@ -2343,7 +2390,7 @@ export class StudioTerrainChunkPainter {
           textureId: layer.terrainTextureId,
           texture: (id) => id === undefined || id === layer.terrainTextureId
             ? own
-            : readTexture(data.asset?.terrainTextures.find((texture) => texture.id === id)),
+            : this.readDrawingTexture(data, image, data.asset?.terrainTextures.find((texture) => texture.id === id)),
         });
         if (pixels) this.drawSharedTerrainPixels(output, pixels);
       } else if (layer.mode.type === "nine-slice") {
@@ -2779,11 +2826,63 @@ export class StudioTerrainChunkPainter {
     image: HTMLImageElement | null,
     feature: StudioTerrainMorphologyFeature
   ): void {
+    if (getWallDrawing(feature)) {
+      this.drawGameWall(ctx, data, image, feature, "base");
+      this.drawGameWall(ctx, data, image, feature, "face");
+      return;
+    }
     const parts = this.createTerrainWallRenderParts(data, feature);
     if (!parts) return;
 
     this.drawWallBase(ctx, data, image, feature, parts);
     this.drawWallForeground(ctx, data, image, feature, parts);
+  }
+
+  /** Draws a part of a wall the game has its own drawing for. */
+  private drawGameWall(
+    ctx: CanvasRenderingContext2D,
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    feature: StudioTerrainMorphologyFeature,
+    part: "base" | "face"
+  ): void {
+    const drawn = this.getGameWall(data, image, feature, part);
+    if (drawn) this.drawMorphologyCanvas(ctx, drawn.canvas, drawn.bounds);
+  }
+
+  /** What the game draws for a part of a wall, made once for all the chunks the wall crosses. */
+  private getGameWall(
+    data: StudioTerrainRenderData,
+    image: HTMLImageElement | null,
+    feature: StudioTerrainMorphologyFeature,
+    part: "base" | "face"
+  ): TerrainMorphologyMaskBuffer | null {
+    const mask = this.buildTerrainMorphologyMask(data, feature);
+    if (!mask) return null;
+    const drawn = this.gameWallCanvases.get(feature) ?? {};
+    this.gameWallCanvases.set(feature, drawn);
+    if (drawn[part] === undefined) {
+      const { width, height } = mask.canvas;
+      const pixels = drawWallPart(feature, part, {
+        width,
+        height,
+        originX: mask.bounds.x,
+        originY: mask.bounds.y,
+        tileSize: data.tileSize,
+        mask: mask.canvas.getContext("2d", { willReadFrequently: true })!.getImageData(0, 0, width, height).data,
+        faceHeight: Math.round(getTerrainMorphologyHeight(feature)),
+        params: feature.params,
+        texture: (id) => this.readDrawingTexture(data, image, data.asset?.terrainTextures.find((texture) => texture.id === id)),
+      });
+      drawn[part] = pixels && this.withKeptCanvases(() => {
+        const buffer = this.createCanvasBuffer(width, height, true);
+        const imageData = buffer.ctx.createImageData(width, height);
+        imageData.data.set(pixels);
+        buffer.ctx.putImageData(imageData, 0, 0);
+        return buffer.canvas;
+      });
+    }
+    return drawn[part] ? { canvas: drawn[part]!, bounds: mask.bounds } : null;
   }
 
   protected drawWallBase(
@@ -4132,6 +4231,11 @@ export class StudioTerrainChunkPainter {
     try {
       for (const feature of data.morphologyFeatures) {
         if (feature.kind !== "wall") continue;
+        if (getWallDrawing(feature)) {
+          const face = this.getGameWall(data, image, feature, "face");
+          if (face) slices.push(...this.cutWallOcclusionSlices(face.canvas, face, feature.id, sliceWidth));
+          continue;
+        }
         const parts = this.createTerrainWallRenderParts(data, feature);
         if (!parts) continue;
         const rendered = this.createCanvasBuffer(parts.mask.canvas.width, parts.mask.canvas.height, true);
@@ -4149,18 +4253,30 @@ export class StudioTerrainChunkPainter {
     return slices;
   }
 
-  /** Draws the wall shadow of every wall feature (no Pixi). */
-  paintWallShadowSlices(data: StudioTerrainRenderData, style: StudioTerrainWallShadowStyle): TerrainWallSlice[] {
-    return this.withScratchCanvases(() => this.createWallShadowSlices(data, style), (slices) => slices.map(({ canvas }) => canvas));
+  /** Draws the wall shadow of every wall feature (no Pixi). The image is only needed by the walls the game draws. */
+  paintWallShadowSlices(
+    data: StudioTerrainRenderData,
+    style: StudioTerrainWallShadowStyle,
+    image: HTMLImageElement | null = null
+  ): TerrainWallSlice[] {
+    return this.withScratchCanvases(() => this.createWallShadowSlices(data, style, image), (slices) => slices.map(({ canvas }) => canvas));
   }
 
-  private createWallShadowSlices(data: StudioTerrainRenderData, style: StudioTerrainWallShadowStyle): TerrainWallSlice[] {
+  private createWallShadowSlices(
+    data: StudioTerrainRenderData,
+    style: StudioTerrainWallShadowStyle,
+    image: HTMLImageElement | null
+  ): TerrainWallSlice[] {
     const slices: TerrainWallSlice[] = [];
     this.resetMorphologyRenderCaches();
     try {
       for (const feature of data.morphologyFeatures) {
         if (feature.kind !== "wall") continue;
-        const parts = this.createTerrainWallRenderParts(data, feature);
+        const face = getWallDrawing(feature) && this.getGameWall(data, image, feature, "face");
+        // A wall of the game without a face stands nowhere: it has no shadow.
+        const parts = face === undefined
+          ? this.createTerrainWallRenderParts(data, feature)
+          : face && { mask: face, faceMask: face };
         if (!parts) continue;
         const slice = this.paintWallShadow(parts, feature.id, style);
         if (slice) slices.push(slice);
@@ -4227,7 +4343,7 @@ export class StudioTerrainChunkPainter {
   }
 
   protected paintWallShadow(
-    parts: TerrainWallRenderParts,
+    parts: Pick<TerrainWallRenderParts, "mask" | "faceMask">,
     featureId: string,
     style: StudioTerrainWallShadowStyle
   ): TerrainWallSlice | null {

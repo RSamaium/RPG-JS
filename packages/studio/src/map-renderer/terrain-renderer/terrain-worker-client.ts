@@ -153,7 +153,7 @@ export class TerrainWorkerClient {
     const requestId = this.nextRequestId++;
     return new Promise((resolve, reject) => {
       this.track(requestId, resolve, reject);
-      this.worker.postMessage({ ...request, requestId, data } as TerrainWorkerRequest);
+      this.worker.postMessage({ ...request, requestId, data, drawings: getRegisteredTerrainDrawings(data, "walls") } as TerrainWorkerRequest);
     });
   }
 

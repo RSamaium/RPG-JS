@@ -755,8 +755,10 @@ edited map is often zoomed out.
 
 ### Terrain drawings
 
-A game can draw over its grounds: a strip along the edge of a floor, a pattern, a border. A drawing receives pixels and returns
-pixels. It works in standalone RPG and MMORPG modes, on the client only: the data and the collisions of the map do not change.
+A game can draw over its grounds (a strip along the edge of a floor, a pattern, a border), between two grounds (grass over a path)
+and its own walls. A drawing receives pixels and returns pixels. It works in standalone RPG and MMORPG modes, on the client only: the data and the collisions of the map do not change.
+
+#### Over a ground
 
 A texture of a terrain asks for a drawing with its render mode:
 
@@ -793,6 +795,8 @@ registerTerrainDrawings({
 });
 ```
 
+#### The terrain worker
+
 The terrain is painted by a worker, which needs the same file. Make a worker that imports it, and give it to the game:
 
 ```ts
@@ -810,7 +814,9 @@ provideStudioGame({
 });
 ```
 
-`draw` receives:
+#### What a drawing receives
+
+The `draw` of a preset receives:
 
 - `width` and `height`: the size of the buffers, which cover the chunk being painted and the margin around it;
 - `mask`: RGBA pixels, opaque where the ground is;
@@ -824,12 +830,96 @@ It returns `width` x `height` RGBA pixels, which are laid over the ground. What 
 
 - a drawing gives the same pixels for the same place of the map: no random number, no clock;
 - a `margin` that is too small shows a seam between two chunks. Without `margin`, three tiles are read;
-- without `terrainWorker`, the page itself paints the maps that use a registered drawing. The result is the same, but the game
+- without `terrainWorker`, the page itself paints the maps that use a registered drawing. `groundEdges` is used by every map with
+  several grounds. The result is the same, but the game
   can stutter while a map opens. The page also does it, with a warning, when the worker does not register the drawing;
 - an unknown `shaderKey` paints the ground without drawing. A drawing that throws, or returns the wrong size, is skipped. Both
   warn once in the console;
 - a drawing with the key of a drawing of RPGJS (`carpet`, `grass-edge`...) replaces it;
-- only a terrain painted with a control texture has these drawings, not a terrain stored as a grid of tiles.
+- only a terrain painted with a control texture has the `presets`, not a terrain stored as a grid of tiles. Both have the ground
+  edges and the walls.
+
+#### Between two grounds
+
+`groundEdges` is drawn once the grounds of a chunk are composed. There is one for the game:
+
+```ts
+registerTerrainDrawings({
+  groundEdges: {
+    margin: () => 10,
+    draw({ width, height, grounds, ground, pixels }) {
+      const drawn = new Uint8ClampedArray(pixels.length);
+      const grass = grounds.indexOf("grass");
+      for (let y = 0; y < height; y += 1) {
+        for (let x = 0; x < width; x += 1) {
+          if (ground[y * width + x] === grass) continue;
+          // grass hangs over the ground below it
+          for (let distance = 1; distance <= 10 && distance <= y; distance += 1) {
+            if (ground[(y - distance) * width + x] !== grass) continue;
+            drawn.set([70, 150, 60, 255], (y * width + x) * 4);
+            break;
+          }
+        }
+      }
+      return drawn;
+    },
+  },
+});
+```
+
+`draw` receives `width`, `height`, `originX`, `originY`, `tileSize` and `texture(id)` as above, and:
+
+- `grounds`: the ids of the textures used as grounds;
+- `ground`: for each pixel, the index of its ground in `grounds`, or `-1`;
+- `pixels`: what is already drawn. Change a copy of it, or return only what goes over it.
+
+`margin` receives the textures used as grounds, to read their `extra`.
+
+#### Walls
+
+A wall whose `params.wallStyle` is the key of a registered wall is drawn by the game, in two parts:
+
+```ts
+registerTerrainDrawings({
+  walls: {
+    plain: {
+      // on the floor, always under the characters: the top of the wall
+      base({ width, height, mask }) {
+        const pixels = new Uint8ClampedArray(width * height * 4);
+        for (let offset = 0; offset < mask.length; offset += 4) {
+          if (mask[offset + 3] > 127) pixels.set([120, 110, 100, 255], offset);
+        }
+        return pixels;
+      },
+      // what stands up and can hide a character: the face
+      face({ width, height, mask, faceHeight }) {
+        const pixels = new Uint8ClampedArray(width * height * 4);
+        for (let y = 1; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const offset = (y * width + x) * 4;
+            if (mask[offset + 3] > 127) continue;
+            for (let distance = 1; distance <= faceHeight && distance <= y; distance += 1) {
+              if (mask[offset - distance * width * 4 + 3] <= 127) continue;
+              pixels.set([170, 155, 140, 255], offset);
+              break;
+            }
+          }
+        }
+        return pixels;
+      },
+    },
+  },
+});
+```
+
+Both receive `width`, `height`, `originX`, `originY`, `tileSize`, `texture(id)`, the `params` of the wall, and:
+
+- `mask`: RGBA pixels, opaque where the top of the wall is;
+- `faceHeight`: the height of the face, in pixels. The buffers have room for it below the mask.
+
+The buffers cover the whole wall, so a wall has no `margin`. A part that is not given draws nothing. The shadow that the lights of
+the map give to the wall starts from the bottom of the `face`. An unknown `wallStyle` draws the default wall, and warns once. A part
+that throws is not drawn, but the wall still blocks the characters: its collisions do not depend on its drawing.
 
 ### Terrain collision contours
 

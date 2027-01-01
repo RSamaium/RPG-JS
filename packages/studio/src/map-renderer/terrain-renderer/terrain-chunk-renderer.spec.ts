@@ -685,7 +685,7 @@ describe("StudioTerrainChunkRenderer worker recovery", () => {
     const { renderer } = createInstrumentedRenderer();
     const here = vi.fn(async () => []);
 
-    await (renderer as any).paintWalls({}, { type: "walls-occlusion", sliceWidth: 24 }, here);
+    await (renderer as any).paintWalls(createTerrainMap().terrainRenderData, { type: "walls-occlusion", sliceWidth: 24 }, here);
 
     expect(here).not.toHaveBeenCalled();
   });
@@ -792,5 +792,20 @@ describe("StudioTerrainChunkRenderer with the drawings of a game", () => {
     // 150 pixels from the second chunk
     await renderer.renderMap(stream(2, { x: 500, y: 0, width: 118, height: 768 }));
     expect(renderChunk.mock.calls.map(([key]) => key).sort()).toEqual(["0:0", "1:0"]);
+  });
+
+  it("paints on the page the walls of the game when it gives no worker, and the other walls in the worker", async () => {
+    registerTerrainDrawings({ walls: { kit: { face: draw } } });
+    const create = vi.spyOn(TerrainWorkerClient, "create").mockImplementation(() => ({ paintWalls: async () => [], dispose: () => undefined }) as any);
+    const paintWalls = async (wallStyle: string) => {
+      const { renderer } = createInstrumentedRenderer();
+      const data = { ...createTerrainMap().terrainRenderData, morphologyFeatures: [{ id: "w", kind: "wall", params: { wallStyle }, strokes: [] }] };
+      const here = vi.fn(async () => []);
+      await (renderer as any).paintWalls(data, { type: "walls-occlusion", sliceWidth: 24 }, here);
+      return here.mock.calls.length;
+    };
+    expect(await paintWalls("kit")).toBe(1);
+    expect(create).not.toHaveBeenCalled();
+    expect(await paintWalls("rock")).toBe(0);
   });
 });

@@ -1,5 +1,6 @@
 import { createCanvasElement } from "../canvas-env";
 import type {
+  StudioTerrainRenderData,
   TerrainAssetMetadata,
   TerrainRenderMode,
   TerrainSourceRect,
@@ -383,4 +384,14 @@ function resolveTileAtlasColumns(
 
 function positiveModulo(value: number, modulo: number): number {
   return ((Math.floor(value) % modulo) + modulo) % modulo;
+}
+
+/** @internal */
+export function shouldRenderTerrainGridWithSoftMasks(data: StudioTerrainRenderData): boolean {
+  return Boolean(
+    data.asset &&
+    !data.terrainControl &&
+    data.terrainGrid.length > 0 &&
+    !data.terrainGrid.some((row) => row.some((cell) => cell?.source === "tile-atlas"))
+  );
 }
