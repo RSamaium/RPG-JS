@@ -24,6 +24,7 @@ describe("which renderer draws an element", () => {
     ["a drawing rule", { ...plain, drawRule: cases.find((c) => c.name === "repeat-axis-x")!.input.drawRule }, "draw-rule"],
     ["a ground shadow", { ...plain, extractGroundShadow: true }, "ground-shadow"],
     ["submersion", { ...plain, submersion: { depth: 0.3 } }, "submersion"],
+    ["a motion", { ...plain, motion: "wind" }, "motion"],
     ["a light spot", { ...plain, lightSpot: { enabled: true, radius: 40, intensity: 1 } }, "light"],
   ])("keeps an element with %s on the Studio renderer", (_name, element, reason) => {
     expect(studioOnlyReason(element)).toBe(reason);

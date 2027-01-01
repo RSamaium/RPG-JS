@@ -8,6 +8,7 @@ import {
   resolveStudioElementShadowCaster,
   type StudioElementRenderOptions,
 } from "./studio-element-renderer";
+import { readElementMotion } from "./element-motions";
 import { normalizeElementSubmersion } from "./element-submersion";
 
 /**
@@ -31,6 +32,7 @@ export function studioOnlyReason(element: any, options: StudioElementRenderOptio
   if (normalizeStudioElementDrawRule(read(element?.drawRule))) return "draw-rule";
   if (read(element?.extractGroundShadow) === true) return "ground-shadow";
   if (normalizeElementSubmersion(read(element?.submersion))) return "submersion";
+  if (readElementMotion(read(element?.motion))) return "motion";
   if (buildStudioElementSpriteParts(element).length !== 1) return "several-parts";
   const metrics = resolveStudioElementMetrics(element);
   // Without the shadow budget: asking must not use it up.

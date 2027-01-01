@@ -12,3 +12,11 @@ describe("Studio v2 ground-shadow layer", () => {
     expect(drawMapV2Source).toContain("...elementsLowPixiChildren(),");
   });
 });
+
+describe("Studio v2 map component", () => {
+  it("has one root: CanvasEngine drops the mount and the tick of a component that has several", () => {
+    const template = drawMapV2Source.slice(0, drawMapV2Source.indexOf("<script"));
+    const roots = template.split("\n").filter((line: string) => /^(<[A-Za-z]|@)/.test(line));
+    expect(roots).toEqual(["<Container>"]);
+  });
+});

@@ -921,6 +921,52 @@ The buffers cover the whole wall, so a wall has no `margin`. A part that is not 
 the map give to the wall starts from the bottom of the `face`. An unknown `wallStyle` draws the default wall, and warns once. A part
 that throws is not drawn, but the wall still blocks the characters: its collisions do not depend on its drawing.
 
+### Element motions
+
+A game can move the placed elements of a map: grass in the wind, a bush someone walks through. An element names its motion, in its
+element set or in its placement on the map (the placement wins):
+
+```json
+{ "id": 3, "tilesetId": "plants", "x": 384, "y": 240, "motion": "wind" }
+```
+
+Register the motions once, in a file imported by the page. It can be the file of the terrain drawings: the worker ignores them.
+
+```ts
+import { registerElementMotions } from "@rpgjs/studio/terrain";
+
+registerElementMotions({
+  wind(element, { seconds, wind, walkers }) {
+    const walker = walkers.find(({ x, y }) => Math.abs(x - element.x) < element.width / 2 && Math.abs(y - element.y) < 24);
+    // someone is in it: it bends away from them
+    if (walker) return { skewX: walker.x > element.x ? 0.5 : -0.5, scaleY: 0.8 };
+    const breeze = Math.sin(seconds * 2 + element.x / 40) * 0.05;
+    return { skewX: breeze - wind.direction * wind.strength * 0.3 };
+  },
+});
+```
+
+A motion runs on each frame, so keep it light. It receives the element (`id`, `motion`, `x` and `y` of the middle of its foot,
+`width`, `height`, and `data`, the element with the fields of the game) and:
+
+- `seconds`: the time since the map is shown, and `elapsed`, the time since the previous frame;
+- `wind`: the `direction` (from `-1`, to the left, to `1`, to the right) and the `strength` of the wind of the weather. Both are
+  `0` without weather;
+- `walkers`: the players and the events in view or close to it, with their `id`, their `type` and the `x` and `y` of their feet.
+
+Every place and size is in map pixels, also on a scaled map. The motion returns what changes, around the foot of the element:
+
+- `skewX`: how much it leans, in radians. A positive value leans the top to the left, as in PixiJS;
+- `scaleX` and `scaleY`: its width and its height, `1` at rest.
+
+Keep in mind:
+
+- it is client side only, in standalone RPG and MMORPG modes. Only the picture moves: the collisions, the shadow, the light and
+  the depth of the element stay in place;
+- only the elements in view are moved, and none when the player asks their system for reduced motion;
+- a motion that is not registered, or that throws, leaves the element at rest and warns once in the console;
+- Studio has no control for `motion` yet: set it in the data of the map or of the element set.
+
 ### Terrain collision contours
 
 In standalone RPG and MMORPG games, Studio hole and water borders are generated

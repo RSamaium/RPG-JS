@@ -748,4 +748,43 @@ describe("studio element renderer helpers", () => {
 
     expect(style).toBeNull();
   });
+
+  it("moves the picture of an element around its foot, without its shadow nor what an element without a motion has", async () => {
+    const renderer = new StudioElementRenderer();
+    (renderer as any).loadTexture = async () => Texture.WHITE;
+    const lightSpot = { enabled: true, x: 24, y: 24, radius: 40, intensity: 1 };
+    const [container, still] = await renderer.renderElements([createElement({ motion: "wind", lightSpot }), createElement({ lightSpot })]);
+    const [moving, ...others] = renderer.getMovingElements();
+
+    expect(others).toEqual([]);
+    expect(moving!.element).toMatchObject({ id: "tree", motion: "wind", x: 120, y: 192, width: 48, height: 48 });
+    const [part] = moving!.parts as any[];
+    expect(part.parent).toBe(container);
+    expect([part.x, part.y, part.pivot.x, part.pivot.y]).toEqual([24, 48, 24, 48]);
+    expect(part.children).toHaveLength(1);
+    // The same picture and the same light, the light outside of what moves
+    expect(container!.children).toHaveLength(still!.children.length);
+    expect(container!.children.length).toBeGreaterThan(1);
+
+    await renderer.renderElements([createElement()]);
+    expect(renderer.getMovingElements()).toEqual([]);
+    renderer.destroy();
+  });
+
+  it("moves every sort band of a sloped element around the same foot", async () => {
+    const renderer = new StudioElementRenderer();
+    (renderer as any).loadTexture = async () => Texture.WHITE;
+    const hitbox = {
+      type: "polygon", x: 0, y: 8, width: 48, height: 40,
+      polygons: [[[0, 8], [48, 38], [48, 48], [0, 18]]],
+      parts: [[[0, 8], [48, 38], [48, 48], [0, 18]]],
+    };
+    const containers = await renderer.renderElements([createElement({ motion: "wind", hitbox, sortMode: "slope" })]);
+    const parts = renderer.getMovingElements()[0]!.parts as any[];
+
+    expect(containers.length).toBeGreaterThan(2);
+    expect(parts).toHaveLength(containers.length - 1);
+    for (const part of parts) expect([part.parent.x + part.x, part.parent.y + part.y]).toEqual([120, 192]);
+    renderer.destroy();
+  });
 });

@@ -28,6 +28,7 @@ function createMap() {
               id: 0,
               rect: [0, 0, 48, 48],
               extractGroundShadow: true,
+              motion: "wind",
               hitbox: { x: 0, y: 24, width: 48, height: 24 },
             },
           ]),
@@ -98,6 +99,7 @@ describe("Studio authoritative map streaming", () => {
     ).toHaveLength(1);
     expect(definition.chunks["1:0"].renderData.elements.elementsLow[0]).toMatchObject({
       extractGroundShadow: true,
+      motion: "wind",
       submersion: { depth: 0.2 },
     });
     expect(definition.chunks["1:0"].hitboxes).toEqual(

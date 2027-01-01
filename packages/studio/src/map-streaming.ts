@@ -203,6 +203,7 @@ export function prepareElements(map: Record<string, any>): {
         visualEffect: placement.visualEffect ?? source.visualEffect,
         zIndexOffset: finite(placement.zIndexOffset),
         sortMode: placement.sortMode ?? source.sortMode,
+        motion: placement.motion ?? source.motion,
         ...(rule
           ? { drawRule: rule, drawRuleId: placement.drawRuleId ?? rule.id }
           : {}),
