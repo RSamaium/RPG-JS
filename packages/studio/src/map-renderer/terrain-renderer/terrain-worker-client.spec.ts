@@ -75,4 +75,26 @@ describe("TerrainWorkerClient warm-up", () => {
     expect(() => TerrainWorkerClient.warm()).not.toThrow();
     expect(TerrainWorkerClient.create()).toBeNull();
   });
+
+  it("uses the worker of the game, and drops the ones of RPGJS that were warmed", async () => {
+    const { TerrainWorkerClient } = await import("./terrain-worker-client");
+    TerrainWorkerClient.warm(1);
+    const ownWorker = new FakeWorker();
+    const open = vi.fn(() => ownWorker as unknown as Worker);
+    TerrainWorkerClient.configure(open);
+
+    expect(workers[0]!.terminate).toHaveBeenCalled();
+    expect(TerrainWorkerClient.isCustom).toBe(true);
+    TerrainWorkerClient.create();
+    expect(open).toHaveBeenCalledTimes(1);
+
+    TerrainWorkerClient.configure();
+    expect(TerrainWorkerClient.isCustom).toBe(false);
+  });
+
+  it("gives no worker when the one of the game cannot start", async () => {
+    const { TerrainWorkerClient } = await import("./terrain-worker-client");
+    TerrainWorkerClient.configure(() => { throw new Error("blocked"); });
+    expect(TerrainWorkerClient.create()).toBeNull();
+  });
 });

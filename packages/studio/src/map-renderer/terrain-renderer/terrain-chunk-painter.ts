@@ -2,21 +2,21 @@ import type { ElementLiquidRegion } from "../element-submersion";
 import {
   resolveTerrainLiquidPalette,
   type TerrainLiquidPalette,
-  builtInTerrainPresets,
   composeTerrainLayerPixels,
   renderNineSlice,
   resolveTerrainMorphologyLiquidGeometry,
   type RasterImage,
   type TerrainMorphologyLiquidEdgeMetrics,
-  type TerrainPresetRenderer,
 } from "@rpgjs/render-map2d";
 import { createCanvasElement } from "../canvas-env";
+import { drawTerrainPreset, resolveTerrainPresetMargin, type TerrainDrawingTexture } from "./terrain-drawings";
 import { paintTerrainSketch } from "./terrain-sketch";
 import { createRockFacePixels, renderRockFacePixels } from "./rock-face-pattern";
 import {
   STUDIO_TERRAIN_TILE_SIZE,
   type TerrainAssetMetadata,
   type TerrainRenderMode,
+  type TerrainTextureMetadata,
   type StudioCollisionPolygon,
   type StudioTerrainControlTexture,
   type StudioTerrainMorphologyFeature,
@@ -1627,10 +1627,6 @@ export function fallbackTerrainColor(textureId: string): string {
   return `hsl(${hue} 32% 42%)`;
 }
 
-export function resolveSharedTerrainPreset(shaderKey: string): TerrainPresetRenderer | undefined {
-  return builtInTerrainPresets[shaderKey];
-}
-
 export function cropRasterImage(
   source: ImageBuffer,
   bounds: { x: number; y: number; width: number; height: number }
@@ -1990,12 +1986,12 @@ export class StudioTerrainChunkPainter {
     const layers = createTerrainControlRenderLayers(data.asset, control.palette);
     if (layers.length === 0) return false;
 
-    const sharedPresetMargin = layers.some((layer) =>
-      layer.mode.type === "nine-slice"
-      || (layer.mode.type === "custom" && Boolean(resolveSharedTerrainPreset(layer.mode.shaderKey))))
-      ? data.tileSize * 3
-      : 0;
-    const margin = Math.ceil(Math.max(24, sharedPresetMargin, ...layers.map((layer) => layer.blendRadius + 8)));
+    const layerMargin = ({ mode, blendRadius }: TerrainControlRenderLayer) => Math.max(
+      blendRadius + 8,
+      mode.type === "nine-slice" ? data.tileSize * 3 : 0,
+      mode.type === "custom" ? resolveTerrainPresetMargin(mode.shaderKey, mode.params ?? {}, data.tileSize) : 0
+    );
+    const margin = Math.ceil(Math.max(24, ...layers.map(layerMargin)));
     const renderBounds = intersectBounds(
       {
         x: Math.floor(bounds.x - margin),
@@ -2327,24 +2323,29 @@ export class StudioTerrainChunkPainter {
       if (!maskPixels) continue;
 
       if (layer.mode.type === "custom") {
-        const preset = resolveSharedTerrainPreset(layer.mode.shaderKey);
-        if (preset) {
-          const texture = findTerrainTexture(data.asset, layer.terrainTextureId);
+        const readTexture = (metadata: TerrainTextureMetadata | null | undefined): TerrainDrawingTexture | undefined => {
           const buffer = this.getImageBuffer(data.sourceTexture, image);
-          const source = texture && buffer && data.asset
-            ? cropRasterImage(buffer, resolveTerrainTextureSourceRect(data.asset, texture, buffer.width, buffer.height)) : undefined;
-          this.drawSharedTerrainPixels(output, preset({
-            source,
-            width: output.canvas.width,
-            height: output.canvas.height,
-            tileSize: data.tileSize,
-            mask: maskPixels,
-            params: layer.mode.params ?? {},
-            // A pattern repeated along an edge (the motif of a carpet border) continues from one chunk to the next.
-            originX: bounds.x,
-            originY: bounds.y,
-          }));
-        }
+          return metadata && buffer && data.asset
+            ? { ...cropRasterImage(buffer, resolveTerrainTextureSourceRect(data.asset, metadata, buffer.width, buffer.height)), metadata }
+            : undefined;
+        };
+        const own = readTexture(findTerrainTexture(data.asset, layer.terrainTextureId));
+        const pixels = drawTerrainPreset(layer.mode.shaderKey, {
+          source: own,
+          width: output.canvas.width,
+          height: output.canvas.height,
+          tileSize: data.tileSize,
+          mask: maskPixels,
+          params: layer.mode.params ?? {},
+          // A pattern repeated along an edge (the motif of a carpet border) continues from one chunk to the next.
+          originX: bounds.x,
+          originY: bounds.y,
+          textureId: layer.terrainTextureId,
+          texture: (id) => id === undefined || id === layer.terrainTextureId
+            ? own
+            : readTexture(data.asset?.terrainTextures.find((texture) => texture.id === id)),
+        });
+        if (pixels) this.drawSharedTerrainPixels(output, pixels);
       } else if (layer.mode.type === "nine-slice") {
         const texture = findTerrainTexture(data.asset, layer.terrainTextureId);
         const sourceBuffer = this.getImageBuffer(data.sourceTexture, image);

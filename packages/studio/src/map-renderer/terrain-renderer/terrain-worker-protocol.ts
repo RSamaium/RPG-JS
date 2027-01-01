@@ -9,6 +9,8 @@ export type TerrainWorkerRequest =
       data: StudioTerrainRenderData;
       collisions: StudioCollisionPolygon[];
       splitWallForeground: boolean;
+      /** Registered drawings the map needs: a worker that lacks one does not paint it. */
+      drawings: string[];
     }
   | { type: "prefetch"; sources: string[] }
   | { type: "paint"; requestId: number; bounds: TerrainWorkerBounds }
@@ -41,4 +43,4 @@ export interface TerrainWorkerWallSlice {
 export type TerrainWorkerResponse =
   | { type: "painted"; requestId: number; bitmap: ImageBitmap; water?: TerrainWorkerWater }
   | { type: "walls"; requestId: number; slices: TerrainWorkerWallSlice[] }
-  | { type: "error"; requestId: number; message: string };
+  | { type: "error"; requestId: number; message: string; missingDrawings?: string[] };

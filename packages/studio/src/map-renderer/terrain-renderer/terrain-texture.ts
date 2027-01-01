@@ -294,9 +294,21 @@ function normalizeTerrainTextures(
           : specialType === "water"
             ? { defaultRenderMode: { type: "water", border: true, foam: true } as TerrainRenderMode }
             : {}),
+        ...readExtraTextureFields(texture),
       };
     })
     .filter((texture): texture is TerrainTextureMetadata => texture !== null);
+}
+
+const TEXTURE_FIELDS = new Set([
+  "id", "index", "label", "name", "collision", "renderTileSize", "specialType", "defaultRenderMode", "extra",
+]);
+
+/** The fields of a texture RPGJS does not know, for the drawings of the game. A texture read twice keeps them. */
+function readExtraTextureFields(texture: Record<string, unknown>): Pick<TerrainTextureMetadata, "extra"> {
+  const kept = texture.extra && typeof texture.extra === "object" ? texture.extra : {};
+  const extra = { ...kept, ...Object.fromEntries(Object.entries(texture).filter(([key]) => !TEXTURE_FIELDS.has(key))) };
+  return Object.keys(extra).length > 0 ? { extra } : {};
 }
 
 function normalizeTerrainTransitionRules(value: unknown): TerrainTransitionRule[] {

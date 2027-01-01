@@ -25,6 +25,14 @@
       "import": "./dist/client/index.js",
       "types": "./dist/client/index.d.ts"
     },
+    "./terrain": {
+      "types": "./dist/client/terrain.d.ts",
+      "import": "./dist/client/terrain.js"
+    },
+    "./terrain-worker": {
+      "types": "./dist/client/terrain-worker.d.ts",
+      "import": "./dist/client/terrain-worker.js"
+    },
     "./server": {
       "types": "./dist/server/server-entry.d.ts",
       "import": "./dist/server/index.js"

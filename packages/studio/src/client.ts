@@ -259,6 +259,7 @@ export const resolveStudioStartupWarmUp = (
 };
 
 export default (config: StudioGameModuleConfig) => {
+  TerrainWorkerClient.configure(config.terrainWorker);
   // In a page the client and the server (standalone) ask for the same data: the answers are shared during the start-up.
   if (typeof window !== "undefined") keepStudioApiAnswers();
   // The module is created long before the engine starts: the game data is already asked for while the engine boots.

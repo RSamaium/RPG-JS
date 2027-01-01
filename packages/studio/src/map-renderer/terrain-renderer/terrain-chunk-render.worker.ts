@@ -1,5 +1,6 @@
 /// <reference lib="webworker" />
 import { StudioTerrainChunkPainter, type TerrainWaterOverlayData } from "./terrain-chunk-painter";
+import { getMissingTerrainDrawings } from "./terrain-drawings";
 import type { StudioCollisionPolygon, StudioTerrainRenderData } from "../types";
 import type {
   TerrainWorkerRequest,
@@ -18,6 +19,7 @@ const images = new Map<string, Promise<ImageBitmap | null>>();
 let data: StudioTerrainRenderData | null = null; // replaced by "init"
 let collisions: StudioCollisionPolygon[] = [];
 let splitWallForeground = false;
+let drawings: string[] = [];
 
 const loadImage = (source: string | undefined | null): Promise<ImageBitmap | null> => {
   if (!source) return Promise.resolve(null);
@@ -63,6 +65,7 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
     data = message.data;
     collisions = message.collisions;
     splitWallForeground = message.splitWallForeground;
+    drawings = message.drawings;
     renderer.resetRenderCaches();
     return;
   }
@@ -100,6 +103,11 @@ scope.onmessage = async (event: MessageEvent<TerrainWorkerRequest>) => {
     return;
   }
   if (message.type !== "paint" && message.type !== "sketch") return;
+  const missingDrawings = getMissingTerrainDrawings(drawings);
+  if (missingDrawings.length > 0) {
+    reply({ type: "error", requestId: message.requestId, message: "terrain drawings missing", missingDrawings });
+    return;
+  }
   try {
     const current = data;
     if (!current) throw new Error("terrain data missing");

@@ -12,6 +12,8 @@ export interface TerrainTextureMetadata {
   renderTileSize?: number;
   specialType?: string;
   defaultRenderMode?: TerrainRenderMode;
+  /** The fields of the texture RPGJS does not know: a terrain drawing of the game can read them. */
+  extra?: Record<string, unknown>;
 }
 
 export interface TerrainTextureGridMetadata {

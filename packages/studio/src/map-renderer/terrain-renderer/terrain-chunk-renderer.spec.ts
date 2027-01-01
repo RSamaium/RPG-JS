@@ -7,6 +7,7 @@ import {
   StudioTerrainWallOcclusionRenderer,
   StudioTerrainWallShadowRenderer,
 } from "./terrain-chunk-renderer";
+import { registerTerrainDrawings, resetTerrainDrawings } from "./terrain-drawings";
 import { TerrainWorkerClient } from "./terrain-worker-client";
 
 function createTerrainMap(width = 2304, height = 768) {
@@ -729,5 +730,67 @@ describe("walls asked for again in another state while they are painted", () => 
     const shadows = new StudioTerrainWallShadowRenderer();
     const map = { id: "map", width: 256, height: 256, tileSize: 64, terrains: [] };
     await expect(shadows.renderMap(map, null)).resolves.toEqual([]);
+  });
+});
+
+describe("StudioTerrainChunkRenderer with the drawings of a game", () => {
+  const draw = ({ width, height }: { width: number; height: number }) => new Uint8ClampedArray(width * height * 4);
+  const createMap = (shaderKey: string, margin = {}) => {
+    const map = createTerrainMap() as any;
+    Object.assign(map.terrainRenderData, {
+      asset: { terrainTextures: [{ id: "path", index: 0, label: "Path", defaultRenderMode: { type: "custom", shaderKey } }], transitions: [] },
+      terrainControl: { source: "", width: 2304, height: 768, palette: ["path"] },
+      ...margin,
+    });
+    return map;
+  };
+  const render = async (map: any) => {
+    const painted = () => ({ canvas: {} as HTMLCanvasElement, water: null });
+    const create = vi.spyOn(TerrainWorkerClient, "create").mockImplementation(() => ({
+      setData: () => undefined, sketch: async () => { throw new Error("no sketch"); }, paint: async () => painted(), dispose: () => undefined,
+    }) as any);
+    const { renderer, renderChunk } = createInstrumentedRenderer();
+    const here = vi.spyOn(renderer as any, "paintChunkLayers").mockImplementation(painted);
+    await renderer.renderMap(map);
+    return { renderer, renderChunk, page: here.mock.calls.length, workers: create.mock.calls.length };
+  };
+
+  afterEach(() => {
+    TerrainWorkerClient.configure();
+    resetTerrainDrawings();
+    vi.restoreAllMocks();
+  });
+
+  it("paints on the page a map that needs them when the game gives no worker, and only this one", async () => {
+    registerTerrainDrawings({ presets: { strips: { draw } } });
+    expect(await render(createMap("strips"))).toMatchObject({ page: 3, workers: 0 });
+    vi.restoreAllMocks();
+    expect(await render(createMap("carpet"))).toMatchObject({ page: 0 });
+  });
+
+  it("paints it in the worker of the game", async () => {
+    registerTerrainDrawings({ presets: { strips: { draw } } });
+    TerrainWorkerClient.configure(() => ({}) as Worker);
+    expect(await render(createMap("strips"))).toMatchObject({ page: 0 });
+  });
+
+  it("says once that a drawing does not exist", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    await render(createMap("unknown"));
+    await render(createMap("unknown"));
+    expect(warn.mock.calls.filter(([message]) => String(message).includes('"unknown"'))).toHaveLength(1);
+  });
+
+  it("paints again the chunks that read what a stream update changed", async () => {
+    registerTerrainDrawings({ presets: { strips: { draw, margin: () => 200 } } });
+    const stream = (generation: number, dirty: object) => createMap("strips", {
+      version: `streamed:1:${generation}`,
+      streamUpdate: { revision: "1", generation, activeRegions: [{ x: 0, y: 0, width: 2304, height: 768 }], dirtyRegions: [dirty] },
+    });
+    const { renderer, renderChunk } = await render(stream(1, { x: 0, y: 0, width: 2304, height: 768 }));
+    renderChunk.mockClear();
+    // 150 pixels from the second chunk
+    await renderer.renderMap(stream(2, { x: 500, y: 0, width: 118, height: 768 }));
+    expect(renderChunk.mock.calls.map(([key]) => key).sort()).toEqual(["0:0", "1:0"]);
   });
 });

@@ -189,6 +189,27 @@ export interface StudioGameModuleConfig {
    */
   enemyInteraction?: StudioEnemyInteractionResolver;
   studioPlugins?: StudioMapPlugin[];
+  /**
+   * Starts the worker that paints the terrain, when the game registers its own terrain drawings. Its file imports the drawings,
+   * then `@rpgjs/studio/terrain-worker`. Called in the browser only, once for each worker that is opened (several for a large
+   * map), in standalone RPG and MMORPG modes. Without it, a map that uses a registered drawing is painted by the page, which is
+   * slower; the other maps keep the worker of RPGJS.
+   *
+   * @example
+   * ```ts
+   * // terrain.worker.ts
+   * import "./terrain-drawings";
+   * import "@rpgjs/studio/terrain-worker";
+   *
+   * // config.client.ts
+   * import "./terrain-drawings";
+   *
+   * provideStudioGame({
+   *   terrainWorker: () => new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" }),
+   * })
+   * ```
+   */
+  terrainWorker?: () => Worker;
   /** Authoritative Studio v2 map streaming, or `false` to disable it. */
   streaming?:
     | false

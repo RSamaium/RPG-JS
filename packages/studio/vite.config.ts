@@ -101,8 +101,10 @@ function createBuildConfig(target: BuildTarget, watch: boolean) {
       lib: {
         entry: {
           index: isClient ? "src/index.ts" : "src/server-entry.ts",
-        },
-        fileName: "index",
+          ...(isClient ? { terrain: "src/terrain.ts", "terrain-worker": "src/terrain-worker.ts" } : {}),
+        } as Record<string, string>,
+        // A module keeps its name; the query of the inline worker (`?worker&inline`) cannot be part of a file name.
+        fileName: (_format: string, name: string) => `${name.replace(/[?&]/g, "-")}.js`,
         formats: ["es" as const],
       },
       rollupOptions: {
