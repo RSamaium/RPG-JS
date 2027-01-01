@@ -547,7 +547,8 @@ const applyMovementSetting: TriggerSettingsApplier = ({ event, trigger }) => {
     case "approach": {
       event.breakRoutes?.(true);
       const [player] = event.getCurrentMap()?.getPlayers() ?? [];
-      approach(event, player, trigger?.type === "onTouch");
+      // The touch of an enemy may come from its interaction (`enemyInteraction`) instead of its page
+      approach(event, player, trigger?.type === "onTouch" || typeof (event as any).__studioEnemyTouch === "function");
       break;
     }
   }
@@ -768,7 +769,12 @@ const enemyRuntime: EventTypeRuntime = {
     onTouch: async (context, next) => {
       const onTouch = (context.event as any).__studioEnemyTouch;
       if (typeof onTouch === "function" && context.player && context.touchContext?.otherType !== "event") {
-        await onTouch(context.player);
+        const goOn = holdApproach(context.event);
+        try {
+          await onTouch(context.player);
+        } finally {
+          goOn();
+        }
       }
       await next();
     },

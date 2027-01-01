@@ -319,6 +319,22 @@ describe("Studio event runtime", () => {
     expect(moved("onAction")).toBeUndefined();
   });
 
+  test("an enemy whose interaction is a touch approaches until it touches the player, whatever runs its page, and stays there meanwhile", async () => {
+    const moveTo = vi.fn();
+    const stopMoveTo = vi.fn();
+    const onTouch = vi.fn(async () => {
+      expect(stopMoveTo).toHaveBeenCalledTimes(1);
+      expect(moveTo).toHaveBeenCalledTimes(1);
+    });
+    const event: any = { __studioEnemyTouch: onTouch, getCurrentMap: () => ({ getPlayers: () => [{ id: "a" }] }), moveTo, stopMoveTo };
+    applyTriggerSettings({ event, trigger: { type: "onAction", movement: { type: "approach" } }, fallbackParams: {}, eventType: "enemy", object: {} });
+    expect(moveTo.mock.calls[0]![1]).toEqual({ stopDistance: 8 });
+
+    await getEventTypeRuntime("enemy").hooks!.onTouch!({ event, player: { id: "a" } } as any, async () => {});
+    expect(onTouch).toHaveBeenCalledTimes(1);
+    expect(moveTo).toHaveBeenCalledTimes(2);
+  });
+
   test("an event that approaches stays where it is while its blocks run, then goes on, unless its page changed", () => {
     const moveTo = vi.fn();
     const stopMoveTo = vi.fn();
