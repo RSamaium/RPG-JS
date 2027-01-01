@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 import { createActionBattleClient } from "./client";
+import { actionBattleAttackPreviewState } from "./ui/state";
 
 describe("action battle client attack recovery", () => {
   afterEach(() => {
@@ -112,5 +113,44 @@ describe("combo prediction", () => {
     send({ type: "dash", direction: { x: 1, y: 0 } });
     vi.advanceTimersByTime(500);
     expect(patterns).toEqual(["combo-1"]);
+  });
+});
+
+describe("the reach told to the drawing of a blow", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  const strike = (direction: string, attack: Record<string, unknown> = {}, w = 32) => {
+    vi.useFakeTimers();
+    const player = {
+      canMove: true,
+      getDirection: () => direction,
+      changeDirection: vi.fn(),
+      hitbox: () => ({ w, h: 32 }),
+    };
+    const engine = { scene: { getCurrentPlayer: () => player }, interruptCurrentPlayerMovement: vi.fn() };
+    const client = createActionBattleClient({ attack, visual: { preview: ({ entity }: any, fx: any) => fx.preview(entity) } } as any);
+    (client.engine?.onInput as any)(engine, { input: "action", data: { direction } });
+    return actionBattleAttackPreviewState().reach;
+  };
+
+  test("is where the default zone ends, from the middle of the body", () => {
+    expect(strike("right")).toBe(48);
+    expect(strike("left")).toBe(48);
+    // A wider body pushes the zone out
+    expect(strike("right", {}, 64)).toBe(64);
+    expect(strike("left", {}, 64)).toBe(64);
+  });
+
+  test("follows the zones of the game, and those of the attack profile first", () => {
+    const zone = (width: number) => ({ right: { offsetX: 16, offsetY: -16, width, height: 32 } });
+    expect(strike("right", { hitboxes: zone(60) })).toBe(60);
+    expect(strike("right", { hitboxes: zone(60), profile: { hitboxes: zone(20) } })).toBe(20);
+  });
+
+  test("is unknown when the server alone resolves the zone, and for the other directions", () => {
+    expect(strike("right", { resolveHitboxes: () => [] })).toBeUndefined();
+    expect(strike("up")).toBeUndefined();
   });
 });

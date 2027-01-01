@@ -212,7 +212,13 @@ provideActionBattle({
 });
 ```
 
-The preview is the trail of the blade: an arc that sweeps in front of the hero, in `previewColor` with an edge in `previewAccentColor`, for `previewDurationMs`.
+The preview is the trail of the blade: an arc that sweeps in front of the hero, in `previewColor` with an edge in `previewAccentColor`, for `previewDurationMs`. It
+follows the height of the character's picture. To the left and to the right, it stops where the blow stops hitting: the
+zone of `attack.hitboxes`, or of the `attackProfile` of the equipped weapon. Give the same `attack.hitboxes` to the client
+and to the server. A zone computed by `attack.resolveHitboxes` cannot be known by the client, so the arc is not limited.
+
+By default, a blow hits 32 pixels past the body of the player on every side. The `offsetX` and `offsetY` of a zone are
+counted from the top left corner of a 32x32 body; a bigger body pushes the zone out.
 
 Set `lockMovement` to `false` if you want players to keep moving while
 attacking. The client stops local predicted movement as soon as the action

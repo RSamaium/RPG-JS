@@ -17,6 +17,7 @@ import {
 import { ActionBattleOptions } from "./types";
 import { normalizeActionBattleOptions, isActionBattleEnabled } from "./config";
 import { getNormalizedActionBattleAttackProfile } from "./core/attack-runtime";
+import { resolveAttackHitbox } from "./core/defaults";
 import {
   applyActionBattleAttackDirection,
   resolveActionBattleAttackDirection,
@@ -111,6 +112,15 @@ const resolveLocalAttackProfile = (options: ActionBattleOptions) => {
       hitboxes: options.attack?.hitboxes,
     }
   );
+};
+
+/** How far the blow hits beside the player, from the middle of its body. Unknown when only the server resolves the zone. */
+const resolveLocalAttackReach = (entity: any, direction: string, options: ActionBattleOptions): number | undefined => {
+  if (options.attack?.resolveHitboxes || (direction !== "left" && direction !== "right")) return undefined;
+  const hitbox = entity?.hitbox?.() ?? { w: 32, h: 32 };
+  const profile = entity?.__actionBattleAttackProfile ?? resolveLocalAttackProfile(options);
+  const hit = resolveAttackHitbox({ x: () => 0, y: () => 0, hitbox }, direction, options.attack?.hitboxes, profile.hitboxes);
+  return direction === "right" ? hit.x + hit.width - hitbox.w / 2 : hitbox.w / 2 - hit.x;
 };
 
 const beginLocalPlayerAttackLock = (
@@ -264,6 +274,7 @@ export const createActionBattleClient = (
     const previewId = startAttackPreview({
       direction,
       durationMs,
+      reach: resolveLocalAttackReach(entity, direction, normalized),
       color: previewOptions.color ?? normalized.attack?.previewColor,
       accentColor:
         previewOptions.accentColor ?? normalized.attack?.previewAccentColor,

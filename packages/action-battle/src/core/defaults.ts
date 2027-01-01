@@ -1,10 +1,12 @@
 import type { RpgPlayer } from "@rpgjs/server";
+import type { ActionBattleAttackHitboxMap } from "../types";
 import type {
   ActionBattleAiBehavior,
   ActionBattleAiPreset,
   ActionBattleAttackContext,
   ActionBattleCombatSystem,
   ActionBattleDamageContext,
+  ActionBattleHitbox,
   ActionBattleKnockbackContext,
   ActionBattleKnockbackResult,
   ActionBattleSystems,
@@ -31,11 +33,12 @@ const CoreEnemyType = {
   Berserker: "berserker",
 } as const;
 
+/** From the top left corner of a 32x32 body: 32 pixels past its edge on each side. */
 export const DEFAULT_ZELDA_PLAYER_HITBOXES = {
-  up: { offsetX: -16, offsetY: -48, width: 32, height: 32 },
-  down: { offsetX: -16, offsetY: 16, width: 32, height: 32 },
-  left: { offsetX: -48, offsetY: -16, width: 32, height: 32 },
-  right: { offsetX: 16, offsetY: -16, width: 32, height: 32 },
+  up: { offsetX: 0, offsetY: -32, width: 32, height: 32 },
+  down: { offsetX: 0, offsetY: 32, width: 32, height: 32 },
+  left: { offsetX: -32, offsetY: 0, width: 32, height: 32 },
+  right: { offsetX: 32, offsetY: 0, width: 32, height: 32 },
   default: { offsetX: 0, offsetY: -32, width: 32, height: 32 },
 };
 
@@ -113,6 +116,19 @@ export const resolveAttackOrigin = (
     x: attacker.x() + extraX / 2 + (direction === "right" ? extraX / 2 : direction === "left" ? -extraX / 2 : 0),
     y: attacker.y() + extraY / 2 + (direction === "down" ? extraY / 2 : direction === "up" ? -extraY / 2 : 0),
   };
+};
+
+/** Where a melee blow of a player hits: the default zone, replaced by those of `overrides`, the last one first. */
+export const resolveAttackHitbox = (
+  attacker: any,
+  direction: string,
+  ...overrides: Array<ActionBattleAttackHitboxMap | undefined>
+): ActionBattleHitbox => {
+  const hitboxes: ActionBattleAttackHitboxMap = Object.assign({}, DEFAULT_ZELDA_PLAYER_HITBOXES, ...overrides);
+  const { offsetX, offsetY, width, height } =
+    hitboxes[direction as keyof ActionBattleAttackHitboxMap] ?? hitboxes.default ?? DEFAULT_ZELDA_PLAYER_HITBOXES.default;
+  const origin = resolveAttackOrigin(attacker, direction);
+  return { x: origin.x + offsetX, y: origin.y + offsetY, width, height };
 };
 
 export const createDefaultPlayerHitboxResolver =

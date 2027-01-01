@@ -48,10 +48,10 @@
   const drawSlash = (g) => {
     g.clear();
     if (!shouldRender()) return;
-    const { id, direction, color, accentColor } = preview();
+    const { id, direction, reach, color, accentColor } = preview();
     if (blow.id !== id) {
       const object = getObject();
-      blow = { id, body: slashBody(object?.hitbox?.() || { w: 32, h: 32 }, object?.__rpgjsGraphicBounds?.()) };
+      blow = { id, body: slashBody(object?.hitbox?.() || { w: 32, h: 32 }, object?.__rpgjsGraphicBounds?.(), reach) };
     }
     for (const { points, color: fill, alpha } of slashShapes({ direction, progress: progress(), color, accentColor, ...blow.body })) {
       g.poly(points).fill({ color: fill, alpha });

@@ -36,7 +36,7 @@ import {
 } from "./locomotion";
 import { getActionBattleSystems, setActionBattleSystems } from "./core/context";
 import { applyActionBattleHit } from "./core/hit";
-import { DEFAULT_ZELDA_PLAYER_HITBOXES, resolveAttackOrigin } from "./core/defaults";
+import { DEFAULT_ZELDA_PLAYER_HITBOXES, resolveAttackHitbox } from "./core/defaults";
 import {
   ActionBattleHitTracker,
   createActionBattleAttackId,
@@ -432,24 +432,7 @@ const resolvePlayerAttackHitboxes = (
   options: ActionBattleOptions,
   profile: NormalizedActionBattleAttackProfile
 ): ActionBattleHitbox[] => {
-  const configuredHitboxes = {
-    ...DEFAULT_PLAYER_ATTACK_HITBOXES,
-    ...options.attack?.hitboxes,
-    ...profile.hitboxes,
-  };
-  const hitboxConfig =
-    configuredHitboxes[
-      directionKey as keyof typeof DEFAULT_PLAYER_ATTACK_HITBOXES
-    ] || configuredHitboxes.default;
-  const origin = resolveAttackOrigin(player, directionKey);
-  const defaultHitboxes = [
-    {
-      x: origin.x + hitboxConfig.offsetX,
-      y: origin.y + hitboxConfig.offsetY,
-      width: hitboxConfig.width,
-      height: hitboxConfig.height,
-    },
-  ];
+  const defaultHitboxes = [resolveAttackHitbox(player, directionKey, options.attack?.hitboxes, profile.hitboxes)];
   return (
     options.attack?.resolveHitboxes?.({
       player,

@@ -61,6 +61,16 @@ describe("the reach of the blade", () => {
     expect(withMargin).toEqual(cropped);
   });
 
+  test("never goes past the zone that the blow hits", () => {
+    const tall = { top: -78, bottom: 32 };
+    expect(slashBody(hitbox, tall).radius).toBeCloseTo(66);
+    expect(slashBody(hitbox, tall, 48)).toEqual({ ...slashBody(hitbox, tall), radius: 48 });
+    expect(slashBody(hitbox, null, 20).radius).toBe(20);
+    // A longer zone does not stretch the blade, and one inside the body does not hide it
+    expect(slashBody(hitbox, tall, 200).radius).toBeCloseTo(66);
+    expect(slashBody(hitbox, tall, 4).radius).toBe(16);
+  });
+
   test("falls back on the hitbox without a picture", () => {
     expect(slashBody(hitbox)).toEqual({ x: 16, y: 16, radius: 32 * 1.3 });
     expect(slashBody(hitbox, { top: Number.NaN, bottom: Number.NaN }).radius).toBeCloseTo(32 * 1.3);
