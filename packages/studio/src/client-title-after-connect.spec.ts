@@ -36,7 +36,7 @@ vi.mock("./data-provider", () => ({
   }),
 }));
 vi.mock("./data-provider/http-game-data-provider", () => ({ keepStudioApiAnswers: () => undefined }));
-vi.mock("./map-renderer/terrain-renderer/terrain-worker-client", () => ({ TerrainWorkerClient: { warm: () => undefined, prefetchImages: () => undefined } }));
+vi.mock("./map-renderer/terrain-renderer/terrain-worker-client", () => ({ TerrainWorkerClient: { configure: () => undefined, warm: () => undefined, prefetchImages: () => undefined } }));
 vi.mock("./startup-warmup", () => ({ collectMediaIds: () => [], warmUpStartupData: () => undefined }));
 vi.mock("./startup-preload", () => ({ setStudioMediaPreload: () => undefined, waitForStudioMediaPreload: async () => undefined }));
 

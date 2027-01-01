@@ -721,6 +721,7 @@ Studio runtime then enables immediate startup automatically. Explicit
   adapter. Standalone mode always uses the direct loader. Its options are
   `chunkSize`, `loadRadius`, and `retainRadius`.
 - `debugCollisions`: display Studio collision debug overlays. This is a shortcut for the built-in Studio debug plugin.
+- `terrainWorker`: start the terrain worker of the game, which has its own drawings. See [Terrain drawings](#terrain-drawings).
 - `studioPlugins`: attach Studio client-side map renderer plugins. See [Create a Studio plugin](/studio/plugins).
 
 ### Loading screen and next maps
@@ -746,11 +747,89 @@ The terrain of a Studio map is painted chunk by chunk in web workers:
 - while chunks are missing, the whole map lies under them as a sketch in the mean colors of its terrains, and a chunk
   painted after the map is shown fades in. A zoom out during the loading shows no hole.
 
-There is nothing to configure. Where workers are not available, the page paints the terrain itself, without the sketch.
+There is nothing to configure, unless the game has its own [terrain drawings](#terrain-drawings). Where workers are not available, the page paints the terrain itself, without the sketch.
 
 A tool that edits a map can call `setStudioTerrainChunkSize(size)` from `@rpgjs/studio` before the map is loaded: small
 chunks make a stroke cheap to draw again, and the whole map is then painted ahead (up to 32 million pixels), since an
 edited map is often zoomed out.
+
+### Terrain drawings
+
+A game can draw over its grounds: a strip along the edge of a floor, a pattern, a border. A drawing receives pixels and returns
+pixels. It works in standalone RPG and MMORPG modes, on the client only: the data and the collisions of the map do not change.
+
+A texture of a terrain asks for a drawing with its render mode:
+
+```json
+{ "id": "floor", "index": 2, "defaultRenderMode": { "type": "custom", "shaderKey": "edge-strips", "params": { "size": 6 } } }
+```
+
+Register the drawing in its own file:
+
+```ts
+// terrain-drawings.ts
+import { registerTerrainDrawings } from "@rpgjs/studio/terrain";
+
+registerTerrainDrawings({
+  presets: {
+    "edge-strips": {
+      // how far from a pixel the drawing reads the mask
+      margin: (params) => Number(params.size ?? 6),
+      draw({ width, height, mask, params }) {
+        const size = Number(params.size ?? 6);
+        const pixels = new Uint8ClampedArray(width * height * 4);
+        const isFloor = (x: number, y: number) =>
+          x < 0 || y < 0 || x >= width || y >= height || mask[(y * width + x) * 4 + 3] > 127;
+        for (let y = 0; y < height; y += 1) {
+          for (let x = 0; x < width; x += 1) {
+            const isInside = isFloor(x - size, y) && isFloor(x + size, y) && isFloor(x, y - size) && isFloor(x, y + size);
+            if (isFloor(x, y) && !isInside) pixels.set([90, 60, 40, 255], (y * width + x) * 4);
+          }
+        }
+        return pixels;
+      },
+    },
+  },
+});
+```
+
+The terrain is painted by a worker, which needs the same file. Make a worker that imports it, and give it to the game:
+
+```ts
+// terrain.worker.ts
+import "./terrain-drawings";
+import "@rpgjs/studio/terrain-worker";
+```
+
+```ts
+// config.client.ts
+import "./terrain-drawings";
+
+provideStudioGame({
+  terrainWorker: () => new Worker(new URL("./terrain.worker.ts", import.meta.url), { type: "module" }),
+});
+```
+
+`draw` receives:
+
+- `width` and `height`: the size of the buffers, which cover the chunk being painted and the margin around it;
+- `mask`: RGBA pixels, opaque where the ground is;
+- `originX` and `originY`: the place of the buffers on the map. Place a pattern from them, so that it continues from one chunk to
+  the next;
+- `tileSize`, `params` (those of the render mode) and `textureId`;
+- `texture(id?)`: the pixels of a texture of the terrain and its `metadata`, or those of the ground itself without an id. The
+  fields of a texture that RPGJS does not know are in `metadata.extra`.
+
+It returns `width` x `height` RGBA pixels, which are laid over the ground. What to know:
+
+- a drawing gives the same pixels for the same place of the map: no random number, no clock;
+- a `margin` that is too small shows a seam between two chunks. Without `margin`, three tiles are read;
+- without `terrainWorker`, the page itself paints the maps that use a registered drawing. The result is the same, but the game
+  can stutter while a map opens. The page also does it, with a warning, when the worker does not register the drawing;
+- an unknown `shaderKey` paints the ground without drawing. A drawing that throws, or returns the wrong size, is skipped. Both
+  warn once in the console;
+- a drawing with the key of a drawing of RPGJS (`carpet`, `grass-edge`...) replaces it;
+- only a terrain painted with a control texture has these drawings, not a terrain stored as a grid of tiles.
 
 ### Terrain collision contours
 

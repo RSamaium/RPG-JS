@@ -5,6 +5,7 @@ import type {
   TerrainWorkerRequest,
   TerrainWorkerResponse,
 } from "./terrain-worker-protocol";
+import { getRegisteredTerrainDrawings, warnMissingWorkerDrawings } from "./terrain-drawings";
 // @ts-ignore Bundled into the package as an inline worker by Vite.
 import TerrainChunkWorker from "./terrain-chunk-render.worker?worker&inline";
 
@@ -47,6 +48,21 @@ export class TerrainWorkerClient {
   /** A warmed worker nobody asked for (a map without terrain) is not kept for ever. */
   private static readonly WARM_KEEP_MS = 60_000;
 
+  /** The worker of the game, which has its terrain drawings; `undefined` for the one of RPGJS. */
+  private static createCustom: (() => Worker) | undefined;
+
+  /** Uses the worker of the game (the `terrainWorker` option), or the one of RPGJS again without an argument. */
+  static configure(createCustom?: () => Worker): void {
+    if (createCustom === TerrainWorkerClient.createCustom) return;
+    TerrainWorkerClient.createCustom = createCustom;
+    TerrainWorkerClient.warmed.splice(0).forEach((worker) => worker.dispose());
+  }
+
+  /** Whether the workers are the ones of the game. */
+  static get isCustom(): boolean {
+    return TerrainWorkerClient.createCustom !== undefined;
+  }
+
   private static spawn(): TerrainWorkerClient | null {
     if (
       typeof document === "undefined" ||
@@ -57,7 +73,7 @@ export class TerrainWorkerClient {
       return null;
     }
     try {
-      return new TerrainWorkerClient(new TerrainChunkWorker() as Worker);
+      return new TerrainWorkerClient(TerrainWorkerClient.createCustom?.() ?? (new TerrainChunkWorker() as Worker));
     } catch {
       return null;
     }
@@ -99,7 +115,13 @@ export class TerrainWorkerClient {
 
   /** Gives the worker the terrain data the next chunks are painted from. */
   setData(data: StudioTerrainRenderData, collisions: StudioCollisionPolygon[], splitWallForeground: boolean): void {
-    const request: TerrainWorkerRequest = { type: "init", data, collisions, splitWallForeground };
+    const request: TerrainWorkerRequest = {
+      type: "init",
+      data,
+      collisions,
+      splitWallForeground,
+      drawings: getRegisteredTerrainDrawings(data),
+    };
     this.worker.postMessage(request);
   }
 
@@ -159,6 +181,7 @@ export class TerrainWorkerClient {
     if (!request) return;
     this.pending.delete(message.requestId);
     if (message.type === "error") {
+      if (message.missingDrawings) warnMissingWorkerDrawings(message.missingDrawings);
       request.reject(new Error(message.message));
       return;
     }

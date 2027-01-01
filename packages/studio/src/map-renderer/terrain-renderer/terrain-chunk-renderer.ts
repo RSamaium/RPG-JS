@@ -13,6 +13,7 @@ import {
   type TerrainPresetRenderer,
 } from "@rpgjs/render-map2d";
 import { buildStudioTerrainCollisionPolygons } from "../collision-polygons";
+import { getRegisteredTerrainDrawings, getRegisteredTerrainMargin, warnUnknownTerrainPresets } from "./terrain-drawings";
 import { TerrainWorkerClient } from "./terrain-worker-client";
 import { resolveTerrainAround, TerrainWorkerLanes } from "./terrain-worker-lanes";
 import { createTerrainWaterGpuOverlay, type TerrainWaterGpuOverlay } from "./terrain-water-shader";
@@ -119,7 +120,6 @@ import {
   resetTerrainMorphologyFeatureMetricsCache,
   resolveCanvasOffsetDrawRegion,
   resolveRotatedRectangleBounds,
-  resolveSharedTerrainPreset,
   resolveTerrainHoleFillGeometry,
   resolveTerrainHoleWaveDescriptors,
   resolveTerrainHoleWaveOptions,
@@ -488,7 +488,10 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
         )
     );
     const requestSerial = ++this.renderRequestSerial;
-    const worker = this.getWorker();
+    warnUnknownTerrainPresets(data);
+    // The worker of RPGJS does not have the drawings of the game: the page, which has them, paints what needs them.
+    const pageOnly = !TerrainWorkerClient.isCustom && getRegisteredTerrainDrawings(data).length > 0;
+    const worker = pageOnly ? null : this.getWorker();
     // With a worker the images are decoded there; the page loads them only if it has to paint itself.
     let images = worker ? null : await this.loadChunkImages(data);
     if (this.destroyed || requestSerial !== this.renderRequestSerial) return;
@@ -506,10 +509,12 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     const activeKeys = streamUpdate
       ? this.collectChunkKeys(streamUpdate.activeRegions, data)
       : null;
+    // A registered drawing reads around its chunk: a change that close changes its pixels too.
+    const drawingMargin = streamUpdate ? getRegisteredTerrainMargin(data) : 0;
     const nextKeys = streamUpdate
       ? renderAllActiveStreamChunks
         ? activeKeys!
-        : this.collectChunkKeys(streamUpdate.dirtyRegions, data)
+        : this.collectChunkKeys(streamUpdate.dirtyRegions.map((region) => expandBounds(region, drawingMargin)), data)
       : viewportKeys ?? this.collectAllChunkKeys(data);
     if (!streamUpdate && previousVersion === version) {
       for (const key of [...nextKeys]) {
@@ -573,7 +578,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
       try {
         const bounds = this.getChunkBounds(key, data);
         let painted: { canvas: HTMLCanvasElement; water: TerrainWaterOverlayData | null } | null = null;
-        const worker = this.getWorker();
+        const worker = pageOnly ? null : this.getWorker();
         if (worker) {
           try {
             if (this.workerData !== data) {
