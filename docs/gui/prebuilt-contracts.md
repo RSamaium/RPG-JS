@@ -188,6 +188,7 @@ Data:
 | `autoClose` | `boolean` | Whether the dialog may close automatically. |
 | `typewriterEffect` | `boolean` | Whether the text should reveal progressively. |
 | `speaker` | `string` | Speaker label. |
+| `speakerId` | `string` | ID of the player or event given as `talkWith`, to draw the dialog over that character. Absent when nobody speaks. |
 | `face` | `{ id: string; expression?: string }` | Faceset spritesheet ID and expression. |
 | `input` | `InputFormData` | Optional typed input displayed after the text. Mutually exclusive with `choices`. |
 

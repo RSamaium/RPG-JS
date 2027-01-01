@@ -589,6 +589,7 @@ describe("GUI", () => {
   test("dialog gui sanitizes choices, blocks movement and restores talk target", async () => {
     const sent: any[] = [];
     const talkWith: any = {
+      id: "EV-1",
       name: signal("Guard"),
       direction: signal(3),
       breakRoutes: vi.fn(),
@@ -624,6 +625,7 @@ describe("GUI", () => {
           fullWidth: false,
           typewriterEffect: true,
           speaker: "Guard",
+          speakerId: "EV-1",
           choices: [{ text: "Yes" }],
           face: { id: "guard", expression: "neutral" },
         },
@@ -637,6 +639,18 @@ describe("GUI", () => {
     expect(player.__guiActionBlockUntil).toBeGreaterThan(Date.now());
     expect(talkWith.replayRoutes).toHaveBeenCalled();
     expect(talkWith.changeDirection).toHaveBeenCalledWith(3);
+  });
+
+  test("dialog gui names the character who speaks even when its label is overridden, and nobody without one", () => {
+    const sent: any[] = [];
+    const player: any = { canMove: true, emit: (_type: string, value: any) => sent.push(value.data) };
+    const talkWith: any = { id: "EV-2", name: "Guard", direction: () => 3, breakRoutes: vi.fn(), moveRoutes: vi.fn() };
+
+    new DialogGui(player).openDialog("Who goes there?", { talkWith, speaker: "Mystery Voice" });
+    new DialogGui(player).openDialog("A sign", {});
+
+    expect(sent[0]).toMatchObject({ speaker: "Mystery Voice", speakerId: "EV-2" });
+    expect(sent[1].speakerId).toBeUndefined();
   });
 
   test("shop gui builds buy and sell data then refreshes after actions", async () => {
