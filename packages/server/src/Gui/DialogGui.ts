@@ -75,6 +75,8 @@ export class DialogGui extends Gui {
             fullWidth,
             typewriterEffect,
             speaker,
+            // The character, so that a dialog can be drawn over it
+            speakerId: event?.id,
             // remove value property. It is not useful to know this on the client side.
             choices: choices.map(choice => ({
                 text: choice.text
