@@ -27,15 +27,15 @@ export const call_main_menu: BlockExecutor<'call_main_menu'> = async (context, p
     menus:  [
       {
         id: 'items',
-        label: 'Items',
+        label: 'rpg.menu.items',
       },
       {
         id: 'equip',
-        label: 'Equipment',
+        label: 'rpg.menu.equip',
       },
       {
         id: 'save',
-        label: 'Save',
+        label: 'rpg.menu.save',
         disabled: disabledSave,
       }
     ]
