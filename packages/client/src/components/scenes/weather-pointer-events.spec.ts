@@ -17,6 +17,7 @@ vi.mock("@canvasengine/presets", async (importOriginal) => ({
 
 const engine = {
   componentAnimations: [],
+  componentAnimationList: signal<any[]>([]),
   projectiles: { renderList: signal([]) },
   sceneMap: { data: signal(null), weather: signal<any>(null) },
   weatherComponents: new Map<string, any>([["blizzard", fullScreenWeather]]),

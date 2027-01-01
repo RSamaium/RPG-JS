@@ -168,6 +168,8 @@ export class RpgClientEngine<T = any> {
       new (Howl as any).Howl({ src: [src], ...options }),
   });
   componentAnimations: any[] = [];
+  /** The same, followed by the map: a module may register its animations once the map is drawn. */
+  componentAnimationList = signal<any[]>([]);
   /** Custom weather components by id, registered with the `weathers` module option. */
   weatherComponents = new Map<string, any>();
   clientVisuals = new ClientVisualRegistry();
@@ -2235,6 +2237,7 @@ export class RpgClientEngine<T = any> {
       instance: instance,
       current: instance.current
     })
+    this.componentAnimationList.set([...this.componentAnimations]);
     return componentAnimation;
   }
 
@@ -3208,6 +3211,7 @@ export class RpgClientEngine<T = any> {
       this.spritesheets.clear();
       this.sounds.clear();
       this.componentAnimations = [];
+      this.componentAnimationList.set([]);
       this.weatherComponents.clear();
       this.particleSettings.emitters = [];
 
