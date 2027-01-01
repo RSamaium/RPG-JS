@@ -534,7 +534,7 @@ export function createConditionSchema(
                   itemCount: {
                     type: 'number',
                     title: 'Item Count',
-                    description: 'Minimum number of items required',
+                    description: 'The player must have more than this number: 1 means 2 or more. For at least one, use Has item.',
                     minimum: 1,
                     default: 1
                   }

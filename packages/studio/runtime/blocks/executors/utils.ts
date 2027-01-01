@@ -250,8 +250,8 @@ export function getValue(
 /**
  * Gets the quantity of an item in the player's inventory
  * 
- * This helper uses the player's items() method which returns an array,
- * and counts how many items match the given itemId.
+ * The bag holds one entry for each item, whose id and quantity are signals:
+ * the quantities are added up, not the entries.
  * 
  * @param player - The player object
  * @param itemId - The item ID to check
@@ -272,10 +272,10 @@ export function getItemCount(player: ExecutionPlayer, itemId: string): number {
     return 0;
   }
   
-  // Count items matching the itemId
-  return items.filter((item: any) => {
-    return item?.id === itemId || item?.name === itemId || item?.itemId === itemId;
-  }).length;
+  const read = (value: any) => (typeof value === 'function' ? value() : value);
+  return items
+    .filter((item: any) => [item?.id, item?.name, item?.itemId].some((value) => read(value) === itemId))
+    .reduce((total: number, item: any) => total + Number(read(item.quantity) ?? 1), 0);
 }
 
 /**
