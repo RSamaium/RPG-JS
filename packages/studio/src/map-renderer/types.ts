@@ -76,8 +76,11 @@ export interface StudioTerrainMorphologyParams extends Record<string, unknown> {
   waveIntensity?: number;
   /** Clockwise screen-space travel angle in degrees: 0 right, 90 down. */
   waveDirection?: number;
-  /** Wall look: `rock` renders stratified rock faces with a rock rim, as Studio dug caves use. */
-  wallStyle?: "rock";
+  /**
+   * Wall look: `rock` renders stratified rock faces with a rock rim, as Studio dug caves use; another value is the key of a wall
+   * the game registers with `registerTerrainDrawings`.
+   */
+  wallStyle?: "rock" | (string & {});
   /** Procedural face texture of a `rock` wall without `textureId` (default `masonry`). */
   rockTexture?: StudioTerrainRockTexture;
 }

@@ -4496,6 +4496,7 @@
       "packages/studio/dist/client/map-renderer/studio-element-renderer.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-chunk-painter.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-chunk-renderer.d.ts",
+      "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-morphology-size.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-texture.d.ts",
       "packages/studio/dist/client/map-renderer/types.d.ts",
       "packages/studio/dist/client/map-renderer/viewport-culling.d.ts",
@@ -4655,6 +4656,7 @@
       "packages/studio/dist/client/map-renderer/studio-element-renderer.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-chunk-painter.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-chunk-renderer.d.ts",
+      "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-morphology-size.d.ts",
       "packages/studio/dist/client/map-renderer/terrain-renderer/terrain-texture.d.ts",
       "packages/studio/dist/client/map-renderer/types.d.ts",
       "packages/studio/dist/client/map-renderer/viewport-culling.d.ts",
@@ -5777,6 +5779,7 @@
       "packages/studio/dist/server/map-renderer/studio-element-renderer.d.ts",
       "packages/studio/dist/server/map-renderer/terrain-renderer/terrain-chunk-painter.d.ts",
       "packages/studio/dist/server/map-renderer/terrain-renderer/terrain-chunk-renderer.d.ts",
+      "packages/studio/dist/server/map-renderer/terrain-renderer/terrain-morphology-size.d.ts",
       "packages/studio/dist/server/map-renderer/terrain-renderer/terrain-texture.d.ts",
       "packages/studio/dist/server/map-renderer/types.d.ts",
       "packages/studio/dist/server/map-renderer/viewport-culling.d.ts",
@@ -5795,10 +5798,15 @@
   "@rpgjs/studio/terrain": {
     "entry": "packages/studio/dist/client/terrain.d.ts",
     "exports": [
+      "TerrainDrawingInput",
       "TerrainDrawingTexture",
       "TerrainDrawings",
+      "TerrainGroundEdgesDrawing",
+      "TerrainGroundEdgesInput",
       "TerrainPresetDrawing",
       "TerrainPresetDrawingInput",
+      "TerrainWallDrawing",
+      "TerrainWallDrawingInput",
       "registerTerrainDrawings"
     ],
     "declarations": [

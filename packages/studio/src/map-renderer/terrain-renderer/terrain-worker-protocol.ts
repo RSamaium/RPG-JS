@@ -15,8 +15,8 @@ export type TerrainWorkerRequest =
   | { type: "prefetch"; sources: string[] }
   | { type: "paint"; requestId: number; bounds: TerrainWorkerBounds }
   | { type: "sketch"; requestId: number }
-  | { type: "walls-occlusion"; requestId: number; data: StudioTerrainRenderData; sliceWidth: number }
-  | { type: "walls-shadow"; requestId: number; data: StudioTerrainRenderData; style: StudioTerrainWallShadowStyle };
+  | { type: "walls-occlusion"; requestId: number; data: StudioTerrainRenderData; drawings: string[]; sliceWidth: number }
+  | { type: "walls-shadow"; requestId: number; data: StudioTerrainRenderData; drawings: string[]; style: StudioTerrainWallShadowStyle };
 
 export interface TerrainWorkerWater {
   overlayBounds: TerrainWorkerBounds;

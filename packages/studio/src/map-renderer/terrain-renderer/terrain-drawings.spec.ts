@@ -1,7 +1,17 @@
 import { afterEach, beforeEach, describe, expect, expectTypeOf, it, vi } from "vitest";
 import type { StudioTerrainRenderData } from "../types";
 import { StudioTerrainChunkPainter } from "./terrain-chunk-painter";
-import { registerTerrainDrawings, resetTerrainDrawings, type TerrainPresetDrawing, type TerrainPresetDrawingInput } from "./terrain-drawings";
+import {
+  getRegisteredTerrainDrawings,
+  registerTerrainDrawings,
+  resetTerrainDrawings,
+  warnUnknownTerrainDrawings,
+  type TerrainGroundEdgesDrawing,
+  type TerrainPresetDrawing,
+  type TerrainPresetDrawingInput,
+  type TerrainWallDrawing,
+  type TerrainWallDrawingInput,
+} from "./terrain-drawings";
 import { normalizeTerrainAssetMetadata } from "./terrain-texture";
 
 /** The few operations of a 2D canvas a ground is painted with, on plain pixels. */
@@ -58,9 +68,12 @@ const { SoftCanvas } = vi.hoisted(() => {
           }
         },
         fillRect(x: number, y: number, width: number, height: number) {
-          const pattern = this.fillStyle as SoftCanvas;
+          // A colour is only used for masks: it is opaque
+          const pattern = typeof this.fillStyle === "string" ? null : this.fillStyle as SoftCanvas;
           for (let row = y; row < y + height; row += 1) {
-            for (let column = x; column < x + width; column += 1) put(left + column, top + row, at(pattern, column % pattern.w, row % pattern.h));
+            for (let column = x; column < x + width; column += 1) {
+              put(left + column, top + row, pattern ? at(pattern, column % pattern.w, row % pattern.h) : [255, 255, 255, 255]);
+            }
           }
         },
       };
@@ -205,6 +218,137 @@ describe("registerTerrainDrawings", () => {
   });
 });
 
+/** A line of `reach` pixels on the ground "path", along the ground "grass" on its left. */
+const line: TerrainGroundEdgesDrawing = {
+  margin: () => 5,
+  draw({ width, height, originX, grounds, ground, pixels }) {
+    const drawn = new Uint8ClampedArray(pixels.length);
+    const at = (x: number, y: number) => grounds[ground[y * width + x]!];
+    for (let y = 0; y < height; y += 1) {
+      for (let x = 5; x < width; x += 1) {
+        if (at(x, y) === "path" && at(x - 5, y) === "grass") drawn.set([pixels[(y * width + x) * 4]!, (originX + x) % 9 * 20, 255, 255], (y * width + x) * 4);
+      }
+    }
+    return drawn;
+  },
+};
+
+describe("the edges between grounds", () => {
+  const halves = [{ x: 0, y: 0, width: 32, height: 48 }, { x: 32, y: 0, width: 64, height: 48 }];
+
+  it("are laid over the grounds, the same on both sides of the border of two chunks", () => {
+    const before = paint("nothing");
+    registerTerrainDrawings({ groundEdges: line });
+    const whole = paint("nothing");
+    expect(whole.data).not.toEqual(before.data);
+    // The ground "path" starts at 29 on this row
+    expect([...crop(whole, { x: 30, y: 24, width: 1, height: 1 })]).toEqual([crop(before, { x: 30, y: 24, width: 1, height: 1 })[0], 60, 255, 255]);
+    for (const bounds of halves) expect(crop(paint("nothing", bounds), { ...bounds, x: 0 })).toEqual(crop(whole, bounds));
+  });
+
+  it("are also drawn on a terrain stored as tiles", () => {
+    const data = {
+      ...createData("nothing"),
+      terrainControl: null,
+      terrainGrid: Array.from({ length: 6 }, () => Array.from({ length: 12 }, (_, x) => ({ source: "terrain-texture", terrainTextureId: x < 4 ? "grass" : "path" }))),
+    } as unknown as StudioTerrainRenderData;
+    registerTerrainDrawings({ groundEdges: line });
+    const canvas = new StudioTerrainChunkPainter().paintChunkLayers(data, atlas as any, null, MAP, [], false)!.canvas as any;
+    expect([...crop(canvas, { x: 33, y: 20, width: 1, height: 1 })].slice(1)).toEqual([120, 255, 255]);
+    expect(crop(canvas, { x: 40, y: 20, width: 1, height: 1 })[2]).not.toBe(255);
+  });
+
+  it("are not asked for a map with one ground", () => {
+    registerTerrainDrawings({ groundEdges: line });
+    const data = createData("nothing");
+    expect(getRegisteredTerrainDrawings(data)).toEqual(["groundEdges"]);
+    expect(getRegisteredTerrainDrawings({ ...data, terrainControl: { ...data.terrainControl!, palette: ["grass"] } })).toEqual([]);
+  });
+});
+
+describe("the walls of a game", () => {
+  const wall = (wallStyle: string) => ({ id: "wall", kind: "wall", params: { wallStyle, height: 12, course: 4 }, strokes: [{ id: "s", radius: 8, points: [{ x: 48, y: 20 }] }] });
+  const withWall = (wallStyle: string) => ({ ...createData("nothing"), morphologyFeatures: [wall(wallStyle)] }) as unknown as StudioTerrainRenderData;
+  /** The top of the wall: 20 x 8 pixels from (38, 12), in a mask that starts at (30, 4) */
+  const mask = () => ({
+    canvas: picture(40, 40, (x, y) => (x >= 8 && x < 28 && y >= 8 && y < 16 ? [255, 255, 255, 255] : [0, 0, 0, 0])) as unknown as HTMLCanvasElement,
+    bounds: { x: 30, y: 4, width: 40, height: 40 },
+  });
+  const fill = (color: number[], where: (input: TerrainWallDrawingInput, x: number, y: number) => boolean) => (input: TerrainWallDrawingInput) => {
+    const pixels = new Uint8ClampedArray(input.mask.length);
+    for (let y = 0; y < input.height; y += 1) for (let x = 0; x < input.width; x += 1) if (where(input, x, y)) pixels.set(color, (y * input.width + x) * 4);
+    return pixels;
+  };
+  const isTop = ({ mask, width }: TerrainWallDrawingInput, x: number, y: number) => y >= 0 && mask[(y * width + x) * 4 + 3]! > 0;
+  const kit: TerrainWallDrawing = {
+    base: fill([1, 2, 3, 255], isTop),
+    face: fill([9, 8, 7, 255], (input, x, y) => !isTop(input, x, y) && isTop(input, x, y - input.faceHeight)),
+  };
+  const createPainter = (Painter = StudioTerrainChunkPainter) => {
+    const painter = new Painter();
+    vi.spyOn(painter as any, "buildTerrainMorphologyMask").mockImplementation(mask);
+    return painter;
+  };
+  const at = (canvas: any, x: number, y: number) => [...crop(canvas, { x, y, width: 1, height: 1 })];
+  const chunk = (style: string, split: boolean, painter = createPainter()) =>
+    painter.paintChunkLayers(withWall(style), atlas as any, control as any, MAP, [], split)!.canvas;
+
+  it("have their base on the floor, and their face in the slices that hide the characters", () => {
+    registerTerrainDrawings({ walls: { kit } });
+    const floor = chunk("kit", true);
+    expect(at(floor, 40, 14)).toEqual([1, 2, 3, 255]);
+    expect(at(floor, 40, 26)).not.toEqual([9, 8, 7, 255]);
+
+    const slices = createPainter().paintWallOcclusionSlices(withWall("kit"), atlas as any, 100);
+    // The face: 8 rows, 12 pixels under the top
+    expect(slices.map(({ canvas, x, y, zIndex }) => [x, y, canvas.width, canvas.height, zIndex])).toEqual([[38, 24, 20, 8, 32]]);
+    expect(at(slices[0]!.canvas, 0, 0)).toEqual([9, 8, 7, 255]);
+
+    const together = chunk("kit", false);
+    expect([at(together, 40, 14), at(together, 40, 26)]).toEqual([[1, 2, 3, 255], [9, 8, 7, 255]]);
+  });
+
+  it("have a shadow that starts from their face, and none without a face", () => {
+    registerTerrainDrawings({ walls: { kit, flat: { base: kit.base } } });
+    const shade = (style: string) => {
+      const painter = createPainter();
+      const shadow = vi.spyOn(painter as any, "paintWallShadow").mockReturnValue(null);
+      painter.paintWallShadowSlices(withWall(style), { offsetX: 1, offsetY: 1, blur: 1, alpha: 1, color: "#000" });
+      return shadow.mock.calls.map(([parts]: any) => at(parts.faceMask.canvas, 8, 20));
+    };
+    expect(shade("kit")).toEqual([[9, 8, 7, 255]]);
+    expect(shade("flat")).toEqual([]);
+  });
+
+  it("are drawn once for all their chunks, with their params", () => {
+    const base = vi.fn(kit.base!);
+    registerTerrainDrawings({ walls: { kit: { base } } });
+    const painter = createPainter();
+    const data = withWall("kit");
+    for (const x of [0, 48]) painter.paintChunkLayers(data, atlas as any, control as any, { x, y: 0, width: 48, height: 48 }, [], true);
+    expect(base).toHaveBeenCalledTimes(1);
+    expect(base.mock.calls[0]![0]).toMatchObject({ width: 40, height: 40, originX: 30, originY: 4, tileSize: 8, faceHeight: 12, params: { course: 4 } });
+  });
+
+  it("leave the terrain painted when they fail", () => {
+    const ground = paint("nothing");
+    registerTerrainDrawings({ walls: { broken: { base: () => { throw new Error("boom"); }, face: kit.face } } });
+    expect(crop(chunk("broken", true) as any, MAP)).toEqual(ground.data);
+    expect(createPainter().paintWallOcclusionSlices(withWall("broken"), atlas as any, 100)).toHaveLength(1);
+    expect(console.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it("say once that a style does not exist", () => {
+    for (const style of ["kit", "kit", "rock"]) warnUnknownTerrainDrawings({ ...withWall(style), terrainControl: null });
+    expect(vi.mocked(console.warn).mock.calls.map(([message]) => message)).toEqual([expect.stringContaining('"kit"')]);
+  });
+
+  it("refuse a drawing without a base and a face", () => {
+    expect(() => registerTerrainDrawings({ walls: { empty: {} } })).toThrow(TypeError);
+    expect(() => registerTerrainDrawings({ groundEdges: {} as TerrainGroundEdgesDrawing })).toThrow(TypeError);
+  });
+});
+
 describe("the terrain worker", () => {
   const startWorker = async () => {
     const replies: any[] = [];
@@ -232,14 +376,15 @@ describe("the terrain worker", () => {
     drawings.registerTerrainDrawings({ presets: { shade } });
     const bounds = { x: 48, y: 0, width: 48, height: 48 };
     for (const key of ["shade", "carpet", "grass-edge"]) {
-      const { bitmap } = await ask(key, bounds, key === "shade" ? ["shade"] : []);
+      const { bitmap } = await ask(key, bounds, key === "shade" ? ["presets.shade"] : []);
       expect(bitmap.data, key).toEqual(paint(key, bounds).data);
     }
   });
 
   it("does not paint a map whose drawing it lacks", async () => {
     const { ask } = await startWorker();
-    expect(await ask("shade", MAP, ["shade"])).toMatchObject({ type: "error", missingDrawings: ["shade"] });
+    expect(await ask("shade", MAP, ["presets.shade", "walls.kit", "groundEdges"]))
+      .toMatchObject({ type: "error", missingDrawings: ["presets.shade", "walls.kit", "groundEdges"] });
   });
 });
 

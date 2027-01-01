@@ -13,7 +13,7 @@ import {
   type TerrainPresetRenderer,
 } from "@rpgjs/render-map2d";
 import { buildStudioTerrainCollisionPolygons } from "../collision-polygons";
-import { getRegisteredTerrainDrawings, getRegisteredTerrainMargin, warnUnknownTerrainPresets } from "./terrain-drawings";
+import { getRegisteredTerrainDrawings, getRegisteredTerrainMargin, warnUnknownTerrainDrawings } from "./terrain-drawings";
 import { TerrainWorkerClient } from "./terrain-worker-client";
 import { resolveTerrainAround, TerrainWorkerLanes } from "./terrain-worker-lanes";
 import { createTerrainWaterGpuOverlay, type TerrainWaterGpuOverlay } from "./terrain-water-shader";
@@ -488,7 +488,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
         )
     );
     const requestSerial = ++this.renderRequestSerial;
-    warnUnknownTerrainPresets(data);
+    warnUnknownTerrainDrawings(data);
     // The worker of RPGJS does not have the drawings of the game: the page, which has them, paints what needs them.
     const pageOnly = !TerrainWorkerClient.isCustom && getRegisteredTerrainDrawings(data).length > 0;
     const worker = pageOnly ? null : this.getWorker();
@@ -986,7 +986,10 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     const slices = await this.paintWalls(
       data,
       { type: "walls-shadow", style },
-      async () => this.paintWallShadowSlices(data, style)
+      async () => {
+        const image = getRegisteredTerrainDrawings(data, "walls").length > 0 && data.sourceTexture ? await this.loadImage(data.sourceTexture) : null;
+        return this.paintWallShadowSlices(data, style, image);
+      }
     );
     return this.createWallSprites(slices, false);
   }
@@ -997,6 +1000,7 @@ export class StudioTerrainChunkRenderer extends StudioTerrainChunkPainter {
     request: { type: "walls-occlusion"; sliceWidth: number } | { type: "walls-shadow"; style: StudioTerrainWallShadowStyle },
     paintHere: () => Promise<TerrainWallSlice[]>
   ): Promise<TerrainWallSlice[]> {
+    if (!TerrainWorkerClient.isCustom && getRegisteredTerrainDrawings(data, "walls").length > 0) return paintHere();
     for (let worker = this.getWorker(); worker; worker = this.getWorker()) {
       try {
         return await worker.paintWalls(data, request);
