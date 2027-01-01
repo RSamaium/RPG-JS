@@ -154,6 +154,13 @@ export const buildShowTextInputOptions = (params: ShowTextParams): Record<string
   };
 };
 
+/** A face told by its id alone, as an agent writes it, or with its expression, as the form gives it. */
+const faceOf = ({ faceset, expression }: ShowTextParams) => {
+  const id = typeof faceset === 'string' ? faceset : faceset?.id ?? faceset?.facesetId;
+  if (!id) return undefined;
+  return { id, expression: expression ?? (typeof faceset === 'string' ? undefined : faceset?.expression) ?? 'default' };
+};
+
 /**
  * Displays a text message dialog to the player
  * 
@@ -189,7 +196,7 @@ export const show_text = async (
     const options = {
       talkWith: getEvent(context, { eventId: params.speaker }),
       position: params.position,
-      face: params.faceset
+      face: faceOf(params)
     };
     if (!params.inputEnabled) {
       await context.player.showText(text, options);
