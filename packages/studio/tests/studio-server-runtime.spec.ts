@@ -662,6 +662,8 @@ describe("Studio server runtime", () => {
     hooks.onInput({ getCurrentMap: () => ({ globalConfig: {} }), callMainMenu }, { action: "escape" });
     expect(callMainMenu).toHaveBeenCalledWith(expect.objectContaining({ menus: expect.arrayContaining([{ id: "options", label: "rpg.menu.options" }]) }));
     expect(callMainMenu).toHaveBeenCalledWith(expect.objectContaining({ menus: expect.arrayContaining([{ id: "status", label: "rpg.menu.status" }]) }));
+    // Every entry follows the language of the player
+    expect(callMainMenu.mock.calls[0]![0].menus.filter(({ label }: { label: string }) => !label.startsWith("rpg.menu."))).toEqual([]);
   });
 
   test("does not open the main menu when its project binding is disabled", () => {

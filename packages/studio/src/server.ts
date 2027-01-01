@@ -1414,15 +1414,15 @@ export default (_config?: unknown) => {
               { id: "status", label: "rpg.menu.status" },
               {
                 id: "items",
-                label: "Items",
+                label: "rpg.menu.items",
               },
               {
                 id: "skills",
-                label: "Skills",
+                label: "rpg.menu.skills",
               },
               {
                 id: "equip",
-                label: "Equipment",
+                label: "rpg.menu.equip",
               },
               {
                 id: "options",
@@ -1430,7 +1430,7 @@ export default (_config?: unknown) => {
               },
               {
                 id: "save",
-                label: "Save",
+                label: "rpg.menu.save",
               },
             ],
           });
