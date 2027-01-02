@@ -1,5 +1,53 @@
 # @rpgjs/vite
 
+## 5.1.0
+
+### Minor Changes
+
+- c02ebb9: RPGJS now uses `canvasengine` 2.8.0, `@canvasengine/presets` 2.7.1 and `@canvasengine/compiler` 2.6.0. Update the three together in your game.
+
+  - **The weather of existing games looks different**: rain, snow, sand and particles are drawn again, usually with more of them. Give a lower `maxDrops` in `params` to draw fewer.
+  - New weather effects `hail`, `aurora`, `underwater`, `heat`, `bubbles` and `clear`, and 11 presets such as `thunderstorm`, `hailstorm`, `northernLights` and `desertHeat`. The params `lightning`, `gusts` and `ambience` work with every effect. A weather component that you registered with the name of a new effect still replaces it.
+  - `click` is no longer called by the right and middle buttons of the mouse.
+  - `bootstrapCanvasOptions.autoRegister` has no effect anymore.
+  - The shadow of a character no longer grows or shrinks for a moment when its animation changes to one with cells of another size.
+
+### Patch Changes
+
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 8ee66b6: RPGJS now uses `@signe/room` 3.4.0, `@signe/sync` 3.2.1 and `@signe/reactive` 3.2.1:
+
+  - `npm audit` no longer reports `zod` and `fflate`: they move to patched versions (`zod` 4, `fflate` 0.8.4).
+  - `@Action` and `@Request` accept a Zod 3 or a Zod 4 schema, so a game keeps the version it uses.
+  - a `@Request` route matches the whole path: `/status` no longer answers `/status/extra`. A game that relied on the start of the path only must declare the full route.
+
+- Updated dependencies [edf3582]
+- Updated dependencies [19f8a68]
+- Updated dependencies [c3cb7c7]
+- Updated dependencies [7c01d13]
+- Updated dependencies [173afab]
+- Updated dependencies [e9d73b1]
+- Updated dependencies [81b8951]
+- Updated dependencies [c2e2da3]
+- Updated dependencies [563ca5a]
+- Updated dependencies [8db0eaa]
+- Updated dependencies [53bc2bc]
+- Updated dependencies [4867d1c]
+- Updated dependencies [f3c683b]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [1cdd441]
+- Updated dependencies [460ce6a]
+- Updated dependencies [f07c221]
+  - @rpgjs/server@5.6.0
+
 ## 5.0.8
 
 ### Patch Changes

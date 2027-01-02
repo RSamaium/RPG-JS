@@ -1,5 +1,77 @@
 # @rpgjs/studio
 
+## 5.7.0
+
+### Minor Changes
+
+- c02ebb9: RPGJS now uses `canvasengine` 2.8.0, `@canvasengine/presets` 2.7.1 and `@canvasengine/compiler` 2.6.0. Update the three together in your game.
+
+  - **The weather of existing games looks different**: rain, snow, sand and particles are drawn again, usually with more of them. Give a lower `maxDrops` in `params` to draw fewer.
+  - New weather effects `hail`, `aurora`, `underwater`, `heat`, `bubbles` and `clear`, and 11 presets such as `thunderstorm`, `hailstorm`, `northernLights` and `desertHeat`. The params `lightning`, `gusts` and `ambience` work with every effect. A weather component that you registered with the name of a new effect still replaces it.
+  - `click` is no longer called by the right and middle buttons of the mouse.
+  - `bootstrapCanvasOptions.autoRegister` has no effect anymore.
+  - The shadow of a character no longer grows or shrinks for a moment when its animation changes to one with cells of another size.
+
+- 45a974f: Placed elements can move: `registerElementMotions` from `@rpgjs/studio/terrain` adds motions, and an element takes the one its `motion` field names. A motion receives the time, the wind of the weather and the characters near, and returns how much the element leans or stretches around its foot. Only the elements in view are moved, and none when the player asks for reduced motion.
+
+  The frame loop and the cleanup of Studio maps run again. They were lost since the map component had two roots: the looping effects of the elements did not play, their lights did not flicker, and a map left its walls and its lights behind when it was removed.
+
+- 53bc2bc: Transitions between maps, gameplay rooms and turn-based battles: `transition` in `provideClientGlobalConfig()`, in the options of a map or a room, or in `player.changeMap()` and `player.changeRoom()`. The HUD and the menus fade out meanwhile. Without a `transition`, the scene changes at once as before.
+
+  A loading bar that follows the real progress replaces the spinner of Studio and of the startup splash. `loading` in `provideClientGlobalConfig()` replaces it with your own component.
+
+  The next map can be loaded in advance, according to `preload` in `provideClientGlobalConfig()`. The exits are the neighbors of the world and the events with `leadsTo`; `player.preloadMap()` asks for another map. The default, `"auto"`, loads the closest exit when the player comes near. Studio and Tiled maps support it in standalone mode.
+
+  In standalone mode, a Tiled map appears with its pictures instead of filling in afterwards. `@rpgjs/tiledmap` now declares `pixi.js` as a peer dependency, as `@canvasengine/presets` already does.
+
+- aa514cb: A game can register its own ground drawings, instead of patching the terrain painter of Studio:
+
+  - `registerTerrainDrawings({ presets })` from `@rpgjs/studio/terrain` draws the textures whose render mode is `{ type: "custom", shaderKey }`, from plain RGBA pixels.
+  - The `terrainWorker` option of `provideStudioGame` starts a worker of the game that imports the same drawings, then `@rpgjs/studio/terrain-worker`. Without it, the page paints the maps that use a registered drawing.
+  - The fields of a terrain texture that RPGJS does not know are kept under `extra`, for the drawings to read.
+  - A `shaderKey` that no drawing has now warns once in the console. The ground is painted as before.
+
+  A game that registers nothing keeps the same pixels and the same worker.
+
+- d0bece1: `registerTerrainDrawings` from `@rpgjs/studio/terrain` also takes the walls of a game and the edges between its grounds:
+
+  - `walls`: a wall whose `params.wallStyle` is a registered key is drawn by the game. Its `base` (the top, a shadow) is always under the characters; its `face` can hide them, and the shadow of the wall starts from it.
+  - `groundEdges`: a drawing laid where two grounds meet, such as grass over a path. It receives the ground of each pixel and the pixels already drawn.
+  - A `wallStyle` that no drawing has now warns once in the console. The wall is painted with the default style, as before.
+
+  A game that registers nothing keeps the same pixels and the same worker.
+
+### Patch Changes
+
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- c14cfc0: A text block shows the face told by its id alone (`faceset: "<media id>"`), as the schema of the block allows, and no longer only the one told with its expression.
+- d0f67a0: The condition on the number of an item reads the quantity held in the bag. The ids of the bag are signals, so nothing was ever counted.
+- 8ed2c54: An enemy that does not fight in real time (`enemyInteraction`) moves as its page says: its movement was ignored. An event whose movement is `approach` follows the player even when the map was created before they came: it stayed where it was. It turns to the player who arrives when the one it followed has left. When its page runs on touch, or the `enemyInteraction` of the enemy is a touch, it comes until it touches them, and stays there while its blocks or the interaction run.
+- 960af19: The block « Change Equipment » goes on when the item is already worn: it stopped the rest of its event with `ITEM_ALREADY_EQUIPED`.
+- 6d90d52: A map opens faster: its terrain is painted around the hero from the start, and a hole that crosses the map (the streets of a city) is only drawn around the chunk being painted instead of at the size of the map in every worker.
+- 21d06d1: A Studio record changed and published again acts on the players who are on the map: their skills, items, equipment, states, class and actor take the new values. They stay connected, where they are, with their life and their inventory.
+- 0185206: A player can join an online server that holds several Studio projects again. The module `database`, which the lobby now loads before `onConnected`, asked for the records of a project that is not known yet and the connection was closed: it is empty there, and the map brings its database. It also reads the `dataProvider` given to `provideStudioGame()` instead of the default one.
+- 8485266: A player can also join an online server that holds several Studio projects when it has its own `dataProvider`: the lobby no longer asks it for the records of an unknown project. A game exported offline without `projectId` keeps its classes, skills and items.
+- 705afc2: Every entry of the main menu follows the language of the player: Items, Skills, Equipment and Save were always in English.
+- 31cecfc: Three corrections of a Studio map played online:
+
+  - The main actor gets its class and the skills of its class. The records are read from the published map, no longer from the draft of the project, which an online server cannot read.
+  - A streamed map with several terrain sets is drawn with all of them, as in standalone mode. It was drawn with the first one only.
+  - The ground no longer stays black until the player moves: when the camera moved while the chunks were painted, the ones it sees now stay shown.
+
+- e7f38f8: The terrain of a Studio map loads faster and no longer shows its chunks one by one. Several workers paint at once, a chunk leaves out the terrains it does not have, no chunk is painted twice when the camera moves, and the map is ready as soon as what is seen is painted. A sketch of the map lies under the chunks that are missing.
+- 3d6bd91: A map crossed by a river or lined with a long wall takes less memory: the canvases that only help to paint them are released as soon as they are used, the edges of a liquid are made around the chunk being painted instead of at the size of the whole river, and the worker that paints the walls is closed once it is idle.
+- 481c20b: A terrain worker that stops is replaced (three times at most) instead of leaving all the painting to the page for the rest of the game. Walls and wall shadows painted for an outdated state of the terrain no longer replace the most recent ones.
+- 7634984: The weather of a Studio map was drawn twice, by the map scene of `@rpgjs/client` and by the map component of `@rpgjs/studio`, with two movements. The scene alone draws it now; a view without a scene (`<MapView />`) still draws its own. The scene also draws the weather whose `preset` is `custom` (the effect with its own params), and applies `params.opacity`.
+
 ## 5.6.0
 
 ### Minor Changes

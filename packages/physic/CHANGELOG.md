@@ -1,5 +1,21 @@
 # @rpgjs/physic
 
+## 5.2.0
+
+### Minor Changes
+
+- bfe6a90: The step of the physics costs much less on maps with many walls. The walls of a map are no longer compared with their previous position at every step: `updateHitbox()` and `setBodyPosition()` already tell the engine when one changes. Code that changes the body of a wall directly (`map.getBody(id).position.set(...)`) must now call `map.physic.updateEntity(body)`. In `@rpgjs/physic`, the new `manualSync` option of an entity does the same; it is off by default.
+
+### Patch Changes
+
+- 4867d1c: Movements added to a player by the server (`addMovement`, `dash`, `followPath`, `moveRoutes`…):
+
+  - A player that walks when it is pushed no longer jumps between two positions in MMORPG mode: its client follows the server until the end of the movement (`player.serverMovementActive()`). The directions pressed meanwhile are ignored, and releasing a key no longer cancels the movement. A movement without duration must be removed with `removeMovement()` or `clearMovements()`.
+  - `new LinearMove(5, 0, 1000)` and other wrong velocities, directions and speeds throw an error that says what is expected. Before, the position of the player became `NaN` on the server.
+  - The default values can be seen: `knockback()` pushes at 200 pixels per second (5 before), `dash()` adds 200 (4 before), `followPath()` and `applyIceMovement()` go at the speed of a walk, `oscillate()` takes 2 seconds (2000 before). The values you give keep their meaning.
+
+- 1cdd441: Online, a player teleported while it stands still is shown at its new position at once, not after its next step. The server kept acknowledging the position before the teleport, and on a new map the client ignored the corrections of the server until the first movement.
+
 ## 5.1.2
 
 ### Patch Changes
