@@ -1,5 +1,50 @@
 # @rpgjs/action-battle
 
+## 5.4.0
+
+### Minor Changes
+
+- a7380dc: `action.area.onEffect` is called on the server when an area takes effect, with its center and the entities it caught, so an explosion can also change the map: a crater, a wall that falls.
+- c02ebb9: RPGJS now uses `canvasengine` 2.8.0, `@canvasengine/presets` 2.7.1 and `@canvasengine/compiler` 2.6.0. Update the three together in your game.
+
+  - **The weather of existing games looks different**: rain, snow, sand and particles are drawn again, usually with more of them. Give a lower `maxDrops` in `params` to draw fewer.
+  - New weather effects `hail`, `aurora`, `underwater`, `heat`, `bubbles` and `clear`, and 11 presets such as `thunderstorm`, `hailstorm`, `northernLights` and `desertHeat`. The params `lightning`, `gusts` and `ambience` work with every effect. A weather component that you registered with the name of a new effect still replaces it.
+  - `click` is no longer called by the right and middle buttons of the mouse.
+  - `bootstrapCanvasOptions.autoRegister` has no effect anymore.
+  - The shadow of a character no longer grows or shrinks for a moment when its animation changes to one with cells of another size.
+
+- a67d572: A melee blow on the map draws the trail of the blade, an arc that sweeps in front of the hero, instead of three rectangles. To the left and to the right, it never goes past the zone that the blow hits, the one of the equipped weapon included. It follows the height of the character's picture and lasts 240 ms by default (`attack.previewDurationMs`).
+
+  **The default blow of a player now reaches 32 pixels past its body on every side.** It reached 16 pixels to the right and down, and 48 pixels to the left and up, because its zones were counted from the middle of the body instead of its corner. Zones given in `attack.hitboxes` or in an attack profile do not change. To keep the former ones:
+
+  ```ts
+  attack: {
+    hitboxes: {
+      up: { offsetX: -16, offsetY: -48, width: 32, height: 32 },
+      down: { offsetX: -16, offsetY: 16, width: 32, height: 32 },
+      left: { offsetX: -48, offsetY: -16, width: 32, height: 32 },
+      right: { offsetX: 16, offsetY: -16, width: 32, height: 32 }
+    }
+  }
+  ```
+
+### Patch Changes
+
+- ca524ee: Online, the enemies leave a player who lost the connection and turn to the others.
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- 6425851: The client no longer shows an attack, nor sends a dodge, when `enabled` turns the module off for the player. The function given to `enabled` is now called on the client too.
+- 7c01d13: Attacking while walking no longer moves the character back. The client now predicts the blows of a combo with the rule of the server, and the server keeps the moves it receives during a short lock instead of dropping them.
+
+  The character stops walking when the player stops. It could walk on the spot after a blow ended while the stick was released, or after a recoil on a map frozen by a hit-stop, which also left it drawn beside its real position.
+
 ## 5.3.3
 
 ### Patch Changes

@@ -1,5 +1,54 @@
 # @rpgjs/common
 
+## 5.5.0
+
+### Minor Changes
+
+- c02ebb9: RPGJS now uses `canvasengine` 2.8.0, `@canvasengine/presets` 2.7.1 and `@canvasengine/compiler` 2.6.0. Update the three together in your game.
+
+  - **The weather of existing games looks different**: rain, snow, sand and particles are drawn again, usually with more of them. Give a lower `maxDrops` in `params` to draw fewer.
+  - New weather effects `hail`, `aurora`, `underwater`, `heat`, `bubbles` and `clear`, and 11 presets such as `thunderstorm`, `hailstorm`, `northernLights` and `desertHeat`. The params `lightning`, `gusts` and `ambience` work with every effect. A weather component that you registered with the name of a new effect still replaces it.
+  - `click` is no longer called by the right and middle buttons of the mouse.
+  - `bootstrapCanvasOptions.autoRegister` has no effect anymore.
+  - The shadow of a character no longer grows or shrinks for a moment when its animation changes to one with cells of another size.
+
+- 53bc2bc: Transitions between maps, gameplay rooms and turn-based battles: `transition` in `provideClientGlobalConfig()`, in the options of a map or a room, or in `player.changeMap()` and `player.changeRoom()`. The HUD and the menus fade out meanwhile. Without a `transition`, the scene changes at once as before.
+
+  A loading bar that follows the real progress replaces the spinner of Studio and of the startup splash. `loading` in `provideClientGlobalConfig()` replaces it with your own component.
+
+  The next map can be loaded in advance, according to `preload` in `provideClientGlobalConfig()`. The exits are the neighbors of the world and the events with `leadsTo`; `player.preloadMap()` asks for another map. The default, `"auto"`, loads the closest exit when the player comes near. Studio and Tiled maps support it in standalone mode.
+
+  In standalone mode, a Tiled map appears with its pictures instead of filling in afterwards. `@rpgjs/tiledmap` now declares `pixi.js` as a peer dependency, as `@canvasengine/presets` already does.
+
+### Patch Changes
+
+- e9d73b1: A player or an event whose `speed` changes really moves at this speed. Above 5, it stayed limited to the speed it had when it appeared on the map: in MMORPG mode the client and the server did not have the same limit, and the player kept jumping back while it walked.
+- 81b8951: Keep the client inventory, equipments, skills and states identical to the server after `removeItem()`, `equip(id, false)`, `forgetSkill()` and `removeState()`. A removal left a hole in the client list, and the next addition replaced another entry. A quantity change of an equipped item now updates the client inventory too.
+
+  Fix a client crash when several states are given to a player in `onConnected`, and synchronize the states defined with a class when they are added.
+
+  Keep the id of a state after a map change or a save, so `removeState("poison")` no longer throws `STATE_NOT_APPLIED` for a state defined as plain data without an `id`, or with a class.
+
+  Stop an item from being equipped twice, which counted its parameters twice: `removeItem()` now unequips an equipped item when the last one is removed, and an equipped item is still marked as equipped after a map change or a load.
+
+- bfe6a90: The step of the physics costs much less on maps with many walls. The walls of a map are no longer compared with their previous position at every step: `updateHitbox()` and `setBodyPosition()` already tell the engine when one changes. Code that changes the body of a wall directly (`map.getBody(id).position.set(...)`) must now call `map.physic.updateEntity(body)`. In `@rpgjs/physic`, the new `manualSync` option of an entity does the same; it is off by default.
+- 4867d1c: Movements added to a player by the server (`addMovement`, `dash`, `followPath`, `moveRoutes`…):
+
+  - A player that walks when it is pushed no longer jumps between two positions in MMORPG mode: its client follows the server until the end of the movement (`player.serverMovementActive()`). The directions pressed meanwhile are ignored, and releasing a key no longer cancels the movement. A movement without duration must be removed with `removeMovement()` or `clearMovements()`.
+  - `new LinearMove(5, 0, 1000)` and other wrong velocities, directions and speeds throw an error that says what is expected. Before, the position of the player became `NaN` on the server.
+  - The default values can be seen: `knockback()` pushes at 200 pixels per second (5 before), `dash()` adds 200 (4 before), `followPath()` and `applyIceMovement()` go at the speed of a walk, `oscillate()` takes 2 seconds (2000 before). The values you give keep their meaning.
+
+- 8ee66b6: RPGJS now uses `@signe/room` 3.4.0, `@signe/sync` 3.2.1 and `@signe/reactive` 3.2.1:
+
+  - `npm audit` no longer reports `zod` and `fflate`: they move to patched versions (`zod` 4, `fflate` 0.8.4).
+  - `@Action` and `@Request` accept a Zod 3 or a Zod 4 schema, so a game keeps the version it uses.
+  - a `@Request` route matches the whole path: `/status` no longer answers `/status/extra`. A game that relied on the start of the path only must declare the full route.
+
+- Updated dependencies [bfe6a90]
+- Updated dependencies [4867d1c]
+- Updated dependencies [1cdd441]
+  - @rpgjs/physic@5.2.0
+
 ## 5.4.0
 
 ### Minor Changes

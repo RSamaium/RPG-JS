@@ -1,5 +1,74 @@
 # @rpgjs/server
 
+## 5.6.0
+
+### Minor Changes
+
+- 173afab: The data of a dialog opened with `talkWith` has `speakerId`, the id of the character who speaks: a dialog that replaces `rpg-dialog` can draw a bubble over it.
+- 563ca5a: `moveTo(target, { stopDistance })` sets how close it comes: it always stopped 48 pixels away, so an event that charges a player never touched them.
+- 53bc2bc: Transitions between maps, gameplay rooms and turn-based battles: `transition` in `provideClientGlobalConfig()`, in the options of a map or a room, or in `player.changeMap()` and `player.changeRoom()`. The HUD and the menus fade out meanwhile. Without a `transition`, the scene changes at once as before.
+
+  A loading bar that follows the real progress replaces the spinner of Studio and of the startup splash. `loading` in `provideClientGlobalConfig()` replaces it with your own component.
+
+  The next map can be loaded in advance, according to `preload` in `provideClientGlobalConfig()`. The exits are the neighbors of the world and the events with `leadsTo`; `player.preloadMap()` asks for another map. The default, `"auto"`, loads the closest exit when the player comes near. Studio and Tiled maps support it in standalone mode.
+
+  In standalone mode, a Tiled map appears with its pictures instead of filling in afterwards. `@rpgjs/tiledmap` now declares `pixi.js` as a peer dependency, as `@canvasengine/presets` already does.
+
+### Patch Changes
+
+- edf3582: Damage: a parameter that only the attacker has, such as an attack value added with `addParameter()`, counts in the damage formulas. It was read as 0 when its opponent did not have it.
+- 19f8a68: RPGJS now uses `canvasengine` 2.7.1 and `@canvasengine/presets` 2.6.2:
+
+  - the components of a character or a map that is gone are released. They stayed in memory, and kept running, after each change of map.
+  - the map scrolls with less work, as the world of the viewport is a render group.
+  - a spritesheet larger than the graphics card accepts (4096 px on some phones) is drawn, instead of black.
+  - the joystick follows the finger that holds it, and a touch on a button counts once.
+
+  Update both packages together in your game: with an older `@canvasengine/presets`, the tiles move twice as much as the camera.
+
+- c3cb7c7: Security: a client message whose handling fails no longer stops the Node process. Any client could disconnect every player with one malformed message (`gui.interaction`, `gui.exit` or `action`). The error is logged and the message is dropped. The names of the built-in properties of an object (`__proto__`, `constructor`) are not GUI ids anymore. A WebSocket upgrade request with a malformed `Host` header or path, which stopped the process too, is closed. An invalid WebSocket frame sent before the player has joined, and a connection to an unknown path that the client cuts, no longer stop the process either. A hook that fails when a player leaves is logged.
+- 7c01d13: Attacking while walking no longer moves the character back. The client now predicts the blows of a combo with the rule of the server, and the server keeps the moves it receives during a short lock instead of dropping them.
+
+  The character stops walking when the player stops. It could walk on the spot after a blow ended while the stick was released, or after a recoil on a map frozen by a hit-stop, which also left it drawn beside its real position.
+
+- e9d73b1: A player or an event whose `speed` changes really moves at this speed. Above 5, it stayed limited to the speed it had when it appeared on the map: in MMORPG mode the client and the server did not have the same limit, and the player kept jumping back while it walked.
+- 81b8951: Keep the client inventory, equipments, skills and states identical to the server after `removeItem()`, `equip(id, false)`, `forgetSkill()` and `removeState()`. A removal left a hole in the client list, and the next addition replaced another entry. A quantity change of an equipped item now updates the client inventory too.
+
+  Fix a client crash when several states are given to a player in `onConnected`, and synchronize the states defined with a class when they are added.
+
+  Keep the id of a state after a map change or a save, so `removeState("poison")` no longer throws `STATE_NOT_APPLIED` for a state defined as plain data without an `id`, or with a class.
+
+  Stop an item from being equipped twice, which counted its parameters twice: `removeItem()` now unequips an equipped item when the last one is removed, and an equipped item is still marked as equipped after a map change or a load.
+
+- c2e2da3: Load the module `database` in the lobby before `onConnected` in MMORPG mode. `player.addItem("bow")` by id no longer throws `The ID=bow data is not found in the database` nor closes the connection: it now works as in standalone mode. A `database` function is now also called with the lobby room, which has no map data.
+- 8db0eaa: A new publication reaches the map rooms where players are. The coordinator notified a room under another name than the one the transport opens, so an active room never received the new version.
+- 4867d1c: Movements added to a player by the server (`addMovement`, `dash`, `followPath`, `moveRoutes`…):
+
+  - A player that walks when it is pushed no longer jumps between two positions in MMORPG mode: its client follows the server until the end of the movement (`player.serverMovementActive()`). The directions pressed meanwhile are ignored, and releasing a key no longer cancels the movement. A movement without duration must be removed with `removeMovement()` or `clearMovements()`.
+  - `new LinearMove(5, 0, 1000)` and other wrong velocities, directions and speeds throw an error that says what is expected. Before, the position of the player became `NaN` on the server.
+  - The default values can be seen: `knockback()` pushes at 200 pixels per second (5 before), `dash()` adds 200 (4 before), `followPath()` and `applyIceMovement()` go at the speed of a walk, `oscillate()` takes 2 seconds (2000 before). The values you give keep their meaning.
+
+- f3c683b: `provideClientModules()` and `provideServerModules()` accept the type of the module that `withTimeManager()` returns, as the guide shows.
+- 8ee66b6: RPGJS now uses `@signe/room` 3.4.0, `@signe/sync` 3.2.1 and `@signe/reactive` 3.2.1:
+
+  - `npm audit` no longer reports `zod` and `fflate`: they move to patched versions (`zod` 4, `fflate` 0.8.4).
+  - `@Action` and `@Request` accept a Zod 3 or a Zod 4 schema, so a game keeps the version it uses.
+  - a `@Request` route matches the whole path: `/status` no longer answers `/status/extra`. A game that relied on the start of the path only must declare the full route.
+
+- 1cdd441: Online, a player teleported while it stands still is shown at its new position at once, not after its next step. The server kept acknowledging the position before the teleport, and on a new map the client ignored the corrections of the server until the first movement.
+- 460ce6a: The time manager sends only the time at each new minute of the game. It sent the whole map again, which froze a busy map for an instant every second.
+- f07c221: The Time Manager goes on calling `onTimeChange`, `onDayChange` and the lighting and weather hooks when the time is resumed, or its scale changed, while one of these hooks runs. Its timer stayed off until the next change, and it now stops at once when a hook pauses the time.
+- Updated dependencies [c02ebb9]
+- Updated dependencies [e9d73b1]
+- Updated dependencies [81b8951]
+- Updated dependencies [bfe6a90]
+- Updated dependencies [53bc2bc]
+- Updated dependencies [4867d1c]
+- Updated dependencies [8ee66b6]
+- Updated dependencies [1cdd441]
+  - @rpgjs/common@5.5.0
+  - @rpgjs/physic@5.2.0
+
 ## 5.5.0
 
 ### Minor Changes
