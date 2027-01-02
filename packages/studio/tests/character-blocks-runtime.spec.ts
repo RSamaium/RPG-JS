@@ -2,6 +2,7 @@ import { describe, expect, test, vi } from 'vitest';
 import { defaultBlocks } from '../runtime/blocks/blocks';
 import { defaultExecutors } from '../runtime/blocks/executors';
 import { call_character_select } from '../runtime/blocks/executors/call-character-select';
+import { change_equipment } from '../runtime/blocks/executors/change-equipment';
 import { change_class } from '../runtime/blocks/executors/change-class';
 
 const executionContext = (player: Record<string, any>, database: Record<string, any>) => ({
@@ -11,6 +12,22 @@ const executionContext = (player: Record<string, any>, database: Record<string, 
 } as any);
 
 describe('character workflow blocks', () => {
+  test('equips what is not worn yet, and goes on when it already is', async () => {
+    const worn = new Set(['cap']);
+    const equip = vi.fn((id: string) => {
+      if (id === 'weapon') throw new Error('not an item');
+      if (worn.has(id)) throw new Error('ITEM_ALREADY_EQUIPED');
+      worn.add(id);
+    });
+    const player = { equip, getItem: (id: string) => ({ equipped: worn.has(id) }) };
+    const give = (itemId: string) => change_equipment(executionContext(player, {}), { operation: 'equip', slot: 'weapon', itemId } as never);
+
+    await give('spear');
+    await give('spear');
+    await give('cap');
+    expect([...worn]).toEqual(['cap', 'spear']);
+  });
+
   test.each([null, { id: 'not-offered' }])('does not mutate player state for cancellation or an unknown selection: %j', async (selection) => {
     const player = {
       studioSelectedActorId: 'original',
