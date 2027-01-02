@@ -12,7 +12,7 @@ minimumReleaseAgeExclude:
   # pnpm applies only the first rule matching a package name: keep one rule
   # per package, with every allowed version in a `||` union.
   - '@canvasengine/compiler@2.5.0 || 2.5.1 || 2.6.0'
-  - '@canvasengine/presets@2.5.0 || 2.6.0 || 2.6.2 || 2.7.0'
+  - '@canvasengine/presets@2.5.0 || 2.6.0 || 2.6.2 || 2.7.0 || 2.7.1'
   - '@canvasengine/testing@2.4.2 || 2.4.3'
   - '@canvasengine/tiled@2.4.2'
   - '@canvasengine/tilemap@5.0.3'

@@ -45,7 +45,7 @@
   "type": "module",
   "devDependencies": {
     "@canvasengine/compiler": "2.6.0",
-    "@canvasengine/presets": "2.7.0",
+    "@canvasengine/presets": "2.7.1",
     "@changesets/cli": "^2.31.0",
     "@types/node": "^25.9.3",
     "canvasengine": "2.8.0",

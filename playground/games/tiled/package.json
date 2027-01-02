@@ -18,7 +18,7 @@
   },
   "private": true,
   "dependencies": {
-    "@canvasengine/presets": "2.7.0",
+    "@canvasengine/presets": "2.7.1",
     "@rpgjs/action-battle": "workspace:*",
     "@rpgjs/client": "workspace:*",
     "@rpgjs/common": "workspace:*",
