@@ -66,7 +66,8 @@ export const change_equipment: BlockExecutor<'change_equipment'> = async (contex
   const slot = params.slot;
 
   if (params.operation === 'equip') {
-    if (!params.itemId) {
+    // Worn already, from the start or from another event: there is nothing to do, and the rest of the event goes on
+    if (!params.itemId || player.getItem?.(params.itemId)?.equipped) {
       return;
     }
     if (typeof player.equip === 'function') {
