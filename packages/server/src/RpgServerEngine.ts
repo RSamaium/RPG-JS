@@ -133,6 +133,36 @@ export class RpgServerEngine extends RpgRoomServerBase {
     }
   }
 
+  /**
+   * Handle a closed connection. Like {@link onMessage}, nobody waits for the result: a hook that fails when a player leaves
+   * is logged, and does not stop the process.
+   *
+   * @param connection - Connection that was closed
+   */
+  async onClose(connection: unknown): Promise<void> {
+    try {
+      await super.onClose(connection);
+    }
+    catch (error) {
+      console.error(`[RPGJS] Error while closing a connection in room "${this.room?.id}":`, error);
+    }
+  }
+
+  /**
+   * Handle the error of a connection, without letting a failure of the room escape (see {@link onMessage}).
+   *
+   * @param connection - Connection in error
+   * @param connectionError - What happened to it
+   */
+  async onError(connection: unknown, connectionError: Error): Promise<void> {
+    try {
+      await super.onError(connection, connectionError);
+    }
+    catch (error) {
+      console.error(`[RPGJS] Error while handling a connection error in room "${this.room?.id}":`, error);
+    }
+  }
+
   /** Run post-acceptance player hooks for the physical WebSocket connection. */
   async onConnectionAccepted(connection: any, requestContext: any): Promise<void> {
     const room = this.getCurrentRoom<any>();
