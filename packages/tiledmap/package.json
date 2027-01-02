@@ -27,7 +27,7 @@
   "license": "MIT",
   "description": "RPGJS is a framework for creating RPG/MMORPG games",
   "peerDependencies": {
-    "@canvasengine/presets": "^2.7.0",
+    "@canvasengine/presets": "^2.7.1",
     "@rpgjs/client": "workspace:^",
     "@rpgjs/common": "workspace:^",
     "@rpgjs/server": "workspace:^",

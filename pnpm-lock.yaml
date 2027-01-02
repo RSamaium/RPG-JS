@@ -25,8 +25,8 @@ importers:
         specifier: 2.6.0
         version: 2.6.0(@types/node@25.9.3)(esbuild@0.28.1)(tsx@4.22.4)(yaml@2.9.0)
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@changesets/cli':
         specifier: ^2.31.0
         version: 2.31.0(@types/node@25.9.3)
@@ -86,8 +86,8 @@ importers:
   packages/action-battle:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:^
         version: link:../client
@@ -117,8 +117,8 @@ importers:
   packages/battle-kit:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:^
         version: link:../client
@@ -210,8 +210,8 @@ importers:
   packages/client:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/common':
         specifier: workspace:*
         version: link:../common
@@ -430,8 +430,8 @@ importers:
   packages/studio:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:^
         version: link:../action-battle
@@ -476,8 +476,8 @@ importers:
   packages/tactical-rpg:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/battle-kit':
         specifier: workspace:^
         version: link:../battle-kit
@@ -544,8 +544,8 @@ importers:
   packages/tiledmap:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@canvasengine/tiled':
         specifier: 2.4.2
         version: 2.4.2
@@ -581,8 +581,8 @@ importers:
   packages/turn-battle:
     dependencies:
       '@canvasengine/presets':
-        specifier: ^2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: ^2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/battle-kit':
         specifier: workspace:^
         version: link:../battle-kit
@@ -764,8 +764,8 @@ importers:
   playground/games/account:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/account':
         specifier: workspace:*
         version: link:../../../packages/account
@@ -801,8 +801,8 @@ importers:
   playground/games/action-battle:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:*
         version: link:../../../packages/action-battle
@@ -841,8 +841,8 @@ importers:
   playground/games/action-loot:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:*
         version: link:../../../packages/action-battle
@@ -915,8 +915,8 @@ importers:
   playground/games/chat:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/chat':
         specifier: workspace:*
         version: link:../../../packages/chat
@@ -952,8 +952,8 @@ importers:
   playground/games/dash:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1020,8 +1020,8 @@ importers:
   playground/games/map-builder:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1060,8 +1060,8 @@ importers:
   playground/games/mouse-interactions:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1097,8 +1097,8 @@ importers:
   playground/games/pressure-plate:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1134,8 +1134,8 @@ importers:
   playground/games/projectiles:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1205,8 +1205,8 @@ importers:
   playground/games/studio:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:*
         version: link:../../../packages/action-battle
@@ -1275,8 +1275,8 @@ importers:
   playground/games/tiled:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:*
         version: link:../../../packages/action-battle
@@ -1327,8 +1327,8 @@ importers:
   playground/games/time-manager:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1364,8 +1364,8 @@ importers:
   playground/games/v4-compat:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1404,8 +1404,8 @@ importers:
   playground/games/vue-gui:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/client':
         specifier: workspace:*
         version: link:../../../packages/client
@@ -1499,8 +1499,8 @@ importers:
   samples/sample-dev:
     dependencies:
       '@canvasengine/presets':
-        specifier: 2.7.0
-        version: 2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
+        specifier: 2.7.1
+        version: 2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)
       '@rpgjs/action-battle':
         specifier: workspace:*
         version: link:../../packages/action-battle
@@ -1643,8 +1643,8 @@ packages:
   '@canvasengine/compiler@2.6.0':
     resolution: {integrity: sha512-NqbdRuzbZVe966L5PNZtzRXxG7Olkh+Sn68Edo0wb9QNE2+WduroFwsacW6u2qmUcidrPemQBqJimri+8DuEiA==}
 
-  '@canvasengine/presets@2.7.0':
-    resolution: {integrity: sha512-mPfX2AVpN5Y0WN8qXz0iKkPkQYCNHDInvdUpx5AHlt2T5pwRHwzEuMAE25bCZv6UUskSkKUbYYWuprjm2fb4GA==}
+  '@canvasengine/presets@2.7.1':
+    resolution: {integrity: sha512-9U40sEtSxlDNerxIXr86ly/23MeOfdWh+xPGnu1WaxP3oRVRbKrBK5fcwtk8V372Z5X0NmtQ/NAf6LK4GmETyw==}
     peerDependencies:
       canvasengine: ^2.1.1
       pixi.js: ^8.19.0
@@ -5921,7 +5921,7 @@ snapshots:
       - tsx
       - yaml
 
-  '@canvasengine/presets@2.7.0(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)':
+  '@canvasengine/presets@2.7.1(canvasengine@2.8.0(@types/react@19.2.17)(pixi.js@8.19.0)(react@19.2.7))(pixi.js@8.19.0)':
     dependencies:
       '@canvasengine/tiled': 2.4.2
       '@canvasengine/tilemap': 5.0.3(pixi.js@8.19.0)

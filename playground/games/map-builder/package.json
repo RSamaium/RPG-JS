@@ -9,7 +9,7 @@
     "assets": "python3 tools/make-assets.py"
   },
   "dependencies": {
-    "@canvasengine/presets": "2.7.0",
+    "@canvasengine/presets": "2.7.1",
     "@rpgjs/client": "workspace:*",
     "@rpgjs/common": "workspace:*",
     "@rpgjs/map-builder": "workspace:*",

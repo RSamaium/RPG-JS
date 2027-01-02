@@ -34,7 +34,7 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@canvasengine/presets": "^2.7.0",
+    "@canvasengine/presets": "^2.7.1",
     "@rpgjs/battle-kit": "workspace:^",
     "@rpgjs/client": "workspace:^",
     "@rpgjs/common": "workspace:^",
