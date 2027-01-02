@@ -116,7 +116,7 @@ describe("the Node transport restores a room", () => {
     const open = async () => {
       const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
       vi.spyOn(console, "error").mockImplementation(() => undefined);
-      await transport.acceptWebSocket({ close: vi.fn() } as never, request);
+      await transport.acceptWebSocket({ on: vi.fn(), close: vi.fn() } as never, request);
       return log;
     };
     return { players, collected, open, session: () => storage!.get("session:p1") };

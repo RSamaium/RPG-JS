@@ -442,6 +442,9 @@ export class RpgServerTransport {
   }
 
   async acceptWebSocket(ws: RpgWebSocketConnection, request: RpgWebSocketRequestLike): Promise<boolean> {
+    // The room listens to the socket only once the player has joined: an invalid frame sent before that would be an
+    // `error` event without a listener, which stops the process. The socket closes itself.
+    ws.on("error", () => {});
     const normalizedRequest = resolveUrlFromSocketRequest(request);
     const route = parseSocketRoute(normalizedRequest.url.pathname, this.partiesPath);
     if (!route) {
@@ -487,9 +490,19 @@ export class RpgServerTransport {
   }
 
   async handleUpgrade(wsServer: RpgWebSocketServer, request: IncomingMessage, socket: Duplex, head: Buffer): Promise<boolean> {
+    // Node no longer listens to a socket once it is upgraded: a client that cuts a connection nobody accepts (an unknown
+    // path) would be an `error` event without a listener, which stops the process
+    socket.on("error", () => {});
     const headers = toHeaders(request.headers);
     const host = headers.get("host") || "localhost";
-    const url = new URL(request.url || "/", `http://${host}`);
+    let url: URL;
+    try {
+      url = new URL(request.url || "/", `http://${host}`);
+    } catch {
+      // A malformed `Host` or path: the callers do not wait for the result, so a rejection would stop the process
+      socket.destroy();
+      return true;
+    }
     if (!parseSocketRoute(url.pathname, this.partiesPath)) {
       return false;
     }

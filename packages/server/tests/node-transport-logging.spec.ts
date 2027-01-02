@@ -17,7 +17,7 @@ describe("Node transport logs", () => {
   test("never write the values of the WebSocket query, whatever happens next", async () => {
     const spies = (["log", "info", "warn", "error", "debug"] as const).map((level) => vi.spyOn(console, level).mockImplementation(() => undefined));
     const transport = createRpgServerTransport(StubServer as never, { initializeMaps: false });
-    const ws = { close: vi.fn(), send: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
+    const ws = { on: vi.fn(), close: vi.fn(), send: vi.fn(), addEventListener: vi.fn(), removeEventListener: vi.fn() };
 
     await transport.acceptWebSocket(ws as never, {
       url: `/parties/main/lobby-1?token=${SECRETS[0]}&transferToken=${SECRETS[1]}&_pk=${SECRETS[2]}&id=public-id`,
@@ -33,7 +33,7 @@ describe("Node transport logs", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const transport = createRpgServerTransport(StubServer as never, { initializeMaps: false });
-    await transport.acceptWebSocket({ close: vi.fn() } as never, { url: "/parties/main/lobby-1?token=x&id=y&token=z", headers: { host: "localhost" } });
+    await transport.acceptWebSocket({ on: vi.fn(), close: vi.fn() } as never, { url: "/parties/main/lobby-1?token=x&id=y&token=z", headers: { host: "localhost" } });
     const line = log.mock.calls.map((call) => String(call[0])).find((text) => text.startsWith("Room:"));
     expect(line).toBe("Room: lobby-1, Query parameters: id, token");
   });
@@ -42,7 +42,7 @@ describe("Node transport logs", () => {
     const log = vi.spyOn(console, "log").mockImplementation(() => undefined);
     vi.spyOn(console, "error").mockImplementation(() => undefined);
     const transport = createRpgServerTransport(StubServer as never, { initializeMaps: false });
-    await transport.acceptWebSocket({ close: vi.fn() } as never, { url: "/parties/main/lobby-1", headers: { host: "localhost" } });
+    await transport.acceptWebSocket({ on: vi.fn(), close: vi.fn() } as never, { url: "/parties/main/lobby-1", headers: { host: "localhost" } });
     expect(log.mock.calls.map((call) => String(call[0]))).toContain("Room: lobby-1, Query parameters: (none)");
   });
 });
