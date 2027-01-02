@@ -40,7 +40,8 @@ export function WithGuiManager<TBase extends PlayerCtor>(
 ): new (...args: ConstructorParameters<TBase>) => InstanceType<TBase> &
   IGuiManager {
   class GuiManagerMixin extends Base {
-    _gui: { [id: string]: Gui } = {};
+    /** Without a prototype: its keys come from the clients, and `__proto__` or `constructor` must not give something else than a GUI. */
+    _gui: { [id: string]: Gui } = Object.create(null);
 
     showText(msg: string, options: DialogBaseOptions & { input: NumberInputOptions }): Promise<number | null>;
     showText(msg: string, options: DialogBaseOptions & { input: TextInputOptions | TextareaInputOptions }): Promise<string | null>;

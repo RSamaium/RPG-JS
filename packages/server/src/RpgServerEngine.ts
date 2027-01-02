@@ -115,6 +115,24 @@ export class RpgServerEngine extends RpgRoomServerBase {
     registerServerStepEmitter(room, (metrics) => this.emitServerStep(metrics));
   }
 
+  /**
+   * Handle a packet of a client without letting its failure escape.
+   *
+   * The transports do not wait for the result: an action that throws (a malformed packet, an error in a hook or in a GUI callback)
+   * would be an unhandled rejection, which stops the Node process and disconnects every player. It is logged, and the packet is dropped.
+   *
+   * @param message - Raw packet
+   * @param sender - Connection that sent it
+   */
+  async onMessage(message: string, sender: unknown): Promise<void> {
+    try {
+      await super.onMessage(message, sender);
+    }
+    catch (error) {
+      console.error(`[RPGJS] Error while handling a client message in room "${this.room?.id}":`, error);
+    }
+  }
+
   /** Run post-acceptance player hooks for the physical WebSocket connection. */
   async onConnectionAccepted(connection: any, requestContext: any): Promise<void> {
     const room = this.getCurrentRoom<any>();

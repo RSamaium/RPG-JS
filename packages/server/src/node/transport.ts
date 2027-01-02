@@ -489,7 +489,14 @@ export class RpgServerTransport {
   async handleUpgrade(wsServer: RpgWebSocketServer, request: IncomingMessage, socket: Duplex, head: Buffer): Promise<boolean> {
     const headers = toHeaders(request.headers);
     const host = headers.get("host") || "localhost";
-    const url = new URL(request.url || "/", `http://${host}`);
+    let url: URL;
+    try {
+      url = new URL(request.url || "/", `http://${host}`);
+    } catch {
+      // A malformed `Host` or path: the callers do not wait for the result, so a rejection would stop the process
+      socket.destroy();
+      return true;
+    }
     if (!parseSocketRoute(url.pathname, this.partiesPath)) {
       return false;
     }
